@@ -2,7 +2,7 @@
 <html lang="de">
 <head>
 <meta charset="UTF-8">
-<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="viewport" content="width=device-width, initial-scale=1, maximum-scale=1, user-scalable=no, viewport-fit=cover">
 <title>Medien - Was, Wo und Wofür</title>
 <style>
   :root {
@@ -61,12 +61,14 @@
   #stage {
     position: absolute; top: 9px; right: 9px; bottom: 9px; left: 9px;
     overflow: auto;
+    touch-action: pan-x pan-y;
     scrollbar-width: thin;
     scrollbar-color: var(--sand-dunkel) transparent;
   }
 
+  #boardWrap { position: relative; }
   #board {
-    position: relative;
+    position: absolute; left: 0; top: 0; transform-origin: 0 0;
     background-image: radial-gradient(rgba(110, 85, 50, .26) 1px, transparent 1.3px);
     background-size: 24px 24px;
   }
@@ -301,6 +303,21 @@
   .raumliste .feld { width: 100%; min-height: 42px; }
   .eingabe input[type="password"], .eingabe input.mail { font-size: 16px; }
 
+  /* Runde: kompakter, damit die Zeichenfläche möglichst groß wird */
+  #seiteRunde { padding: 6px 8px calc(8px + env(safe-area-inset-bottom)); gap: 8px; }
+  #seiteRunde.zeichnet .begriffBox { padding: 8px 10px; }
+  #seiteRunde.zeichnet .begriff { font-size: clamp(22px, 6vw, 36px); }
+  #seiteRunde.zeichnet .rundeMeldung { margin-top: 2px; min-height: 1.2em; }
+  #seiteRunde.zeichnet .frage span { font-size: clamp(30px, 8vw, 44px); }
+  #seiteRunde.zeichnet .versuche .feld { min-height: 40px; }
+  #seiteRunde.zeichnet .aktionen .feld { min-height: 46px; }
+  #seiteRunde .zeichnen { gap: 6px; }
+  #seiteRunde .zeichenflaeche { min-height: 200px; }
+  #seiteRunde .zeichenflaeche .innen { top: 6px; right: 6px; bottom: 6px; left: 6px; }
+  #seiteRunde .werkzeuge { padding: 6px 8px; gap: 4px 10px; }
+  #seiteRunde .wz { width: 34px; height: 34px; }
+  #seiteRunde .wz.breit { width: auto; }
+
   /* Zu zweit */
   .frage { display: none; text-align: center; line-height: 1; }
   .frage span { display: inline-block; font-weight: 700; font-size: clamp(44px, 12vw, 72px); transform-origin: 50% 85%; animation: tanz 1.1s ease-in-out infinite; }
@@ -373,6 +390,7 @@
     <div class="raumInfo" id="raumInfo" aria-live="polite"></div>
     <button class="feld mini" id="btnRaeume" type="button" hidden>Räume</button>
     <button class="feld mini" id="btnEinladen" type="button" hidden>Einladen</button>
+    <button class="feld mini" id="btnZoom" type="button" hidden>100 %</button>
     <button class="feld mini" id="btnSichern" type="button">Sichern</button>
     <button class="feld mini" id="btnAlles" type="button">Alles entfernen</button>
   </div>
@@ -395,11 +413,11 @@
 
   <main class="rahmen rough-host" id="rahmen">
     <div id="stage">
-      <div id="board">
+      <div id="boardWrap"><div id="board">
         <div class="layer" id="areaLayer"></div>
         <svg id="links" aria-hidden="true"><g id="gl"></g><path id="tmp" fill="none" stroke="#a8613a" stroke-width="2.5" stroke-dasharray="6 5" stroke-linecap="round"/></svg>
         <div class="layer" id="cardLayer"></div>
-      </div>
+      </div></div>
     </div>
 
     <div class="leer" id="leer" hidden>
@@ -450,21 +468,22 @@
 
       <h3>Erlaubt</h3>
       <ol class="zeilen">
-        <li>Erklären mit Eigenschaften, also "Was kann/hat das?"</li>
-        <li>Erklären mit Nutzungsarten, also "Wie/Wofür wird es verwendet?"</li>
-        <li>Erklären mit allgemeinem Vergleich, z.B. (Smartphone).."wie tragbares Handy mit Touchscreen" </li>
-        <li>Begriffe zeichnen mit   Markennamen und Logos.</li>
-        <li>Begriffe darstellen mit Händen, Füßen und dem ganzen Körper.</li>
+        <li>Platzhalter – hier Regeltext eintragen</li>
+        <li>Platzhalter – hier Regeltext eintragen</li>
+        <li>Platzhalter – hier Regeltext eintragen</li>
+        <li>Platzhalter – hier Regeltext eintragen</li>
+        <li>Platzhalter – hier Regeltext eintragen</li>
+        <li>Platzhalter – hier Regeltext eintragen</li>
       </ol>
 
       <h3>Nicht erlaubt</h3>
       <ol class="zeilen">
-        <li>Begriffe erklären mit Wörtern die im Wort vorkommen.</li>
-        <li>Begriffe erklären mit Markennamen, z.B. (Iphone).."ist das Handy von Apple."</li>
-        <li>Begriffe erklären mit ähnlichem Vergleich, z.B. (Ipad).."ist wie Iphone nur größer" </li>
-        <li>Begriffe zeichnen mit Wörtern oder Sätzen.</li>
-        <li>Begriffe darstellen mit anderen Gegenständen.</li>
-        <li>Reden beim Zeichnen und Darstellen, mit Ausnahme von "Nuooh", "Tzach", "Hrhmrhmr", usw. :D</li>
+        <li>Platzhalter – hier Regeltext eintragen</li>
+        <li>Platzhalter – hier Regeltext eintragen</li>
+        <li>Platzhalter – hier Regeltext eintragen</li>
+        <li>Platzhalter – hier Regeltext eintragen</li>
+        <li>Platzhalter – hier Regeltext eintragen</li>
+        <li>Platzhalter – hier Regeltext eintragen</li>
       </ol>
     </article>
     <div class="aktionen schmal">
@@ -581,8 +600,8 @@
   // ===== EINSTELLUNGEN (Supabase) =====
   // Project URL und PUBLISHABLE/anon Key deines Supabase-Projekts (nie den secret key!).
   // Solange hier nichts steht, arbeitet die App lokal im Browser ohne Anmeldung.
-  var SUPABASE_URL = 'https://yjbapxktfjecyjthoucp.supabase.co';
-  var SUPABASE_KEY = 'sb_publishable_uVcBs9U31FY-uC_d_ZcqPA_wYBA5G3r';
+  var SUPABASE_URL = 'DEINE_PROJECT_URL';
+  var SUPABASE_KEY = 'DEIN_PUBLISHABLE_KEY';
 </script>
 <script>
 (function () {
@@ -609,7 +628,9 @@
   const RAND = 12; // Mindestabstand zum Canvas-Rand, damit Anfasser nicht abgeschnitten werden
 
   const $ = id => document.getElementById(id);
-  const stage = $('stage'), board = $('board');
+  const stage = $('stage'), board = $('board'), boardWrap = $('boardWrap');
+  let zm = 1;                       // Zoomstufe des Canvas (nur das Canvas, nicht die ganze Seite)
+  const pinch = { aktiv: false, d0: 0, z0: 1 };
   const areaLayer = $('areaLayer'), cardLayer = $('cardLayer');
   const linksSvg = $('links'), gl = $('gl'), tmp = $('tmp');
   const leerEl = $('leer'), hinweisEl = $('hinweis');
@@ -783,8 +804,9 @@
     let moved = false;
     try { target.setPointerCapture(e.pointerId); } catch (err) { /* egal */ }
     function mv(ev) {
-      const dx = ev.clientX - sx, dy = ev.clientY - sy;
-      if (!moved && Math.hypot(dx, dy) < 4) return;
+      if (pinch.aktiv) return;
+      if (!moved && Math.hypot(ev.clientX - sx, ev.clientY - sy) < 4) return;
+      const dx = (ev.clientX - sx) / zm, dy = (ev.clientY - sy) / zm;
       moved = true;
       onMove(dx, dy, ev);
     }
@@ -802,7 +824,7 @@
 
   function boardPoint(ev) {
     const r = board.getBoundingClientRect();
-    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+    return { x: (ev.clientX - r.left) / zm, y: (ev.clientY - r.top) / zm };
   }
 
   function startEdit(el, txt, obj, key, max) {
@@ -1107,16 +1129,57 @@
       if (e) { mx = Math.max(mx, c.x + e.offsetWidth); my = Math.max(my, c.y + e.offsetHeight); }
     });
     state.areas.forEach(function (a) { mx = Math.max(mx, a.x + a.w); my = Math.max(my, a.y + a.h); });
-    const W = Math.max(stage.clientWidth, mx + 260);
-    const H = Math.max(stage.clientHeight, my + 260);
+    const W = Math.max(stage.clientWidth / zm, mx + 260);
+    const H = Math.max(stage.clientHeight / zm, my + 260);
     board.style.width = W + 'px';
     board.style.height = H + 'px';
+    board.style.transform = zm === 1 ? '' : 'scale(' + zm + ')';
+    boardWrap.style.width = (W * zm) + 'px';
+    boardWrap.style.height = (H * zm) + 'px';
     linksSvg.setAttribute('width', W);
     linksSvg.setAttribute('height', H);
   }
 
   board.addEventListener('pointerdown', function (e) {
     if (e.target === board) select(null);
+  });
+
+  /* ================= Zoom (nur das Canvas) ================= */
+  function setZoom(z, ax, ay) {
+    z = Math.max(0.4, Math.min(2.5, z));
+    if (Math.abs(z - zm) < 0.001) return;
+    const lx = (stage.scrollLeft + ax) / zm, ly = (stage.scrollTop + ay) / zm;
+    zm = z;
+    fitBoard();
+    stage.scrollLeft = lx * zm - ax;
+    stage.scrollTop = ly * zm - ay;
+    const bz = $('btnZoom');
+    if (bz) { bz.hidden = Math.abs(zm - 1) < 0.01; bz.textContent = Math.round(zm * 100) + ' %'; drawRough(bz); }
+  }
+  const abstand = t => Math.hypot(t[0].clientX - t[1].clientX, t[0].clientY - t[1].clientY);
+  stage.addEventListener('touchstart', function (e) {
+    if (e.touches.length === 2) { pinch.aktiv = true; pinch.d0 = abstand(e.touches) || 1; pinch.z0 = zm; e.preventDefault(); }
+  }, { passive: false });
+  stage.addEventListener('touchmove', function (e) {
+    if (!pinch.aktiv || e.touches.length !== 2) return;
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    const cx = (e.touches[0].clientX + e.touches[1].clientX) / 2 - r.left;
+    const cy = (e.touches[0].clientY + e.touches[1].clientY) / 2 - r.top;
+    setZoom(pinch.z0 * abstand(e.touches) / pinch.d0, cx, cy);
+  }, { passive: false });
+  ['touchend', 'touchcancel'].forEach(function (t) {
+    stage.addEventListener(t, function (e) { if (e.touches.length < 2) setTimeout(function () { pinch.aktiv = false; }, 50); });
+  });
+  stage.addEventListener('wheel', function (e) {
+    if (!e.ctrlKey) return;
+    e.preventDefault();
+    const r = stage.getBoundingClientRect();
+    setZoom(zm * Math.exp(-e.deltaY * 0.01), e.clientX - r.left, e.clientY - r.top);
+  }, { passive: false });
+  // iOS-Safari zoomt sonst trotzdem die ganze Seite
+  ['gesturestart', 'gesturechange'].forEach(function (t) {
+    document.addEventListener(t, function (e) { e.preventDefault(); }, { passive: false });
   });
 
   /* ================= Neue Karten und Bereiche ================= */
@@ -1142,8 +1205,8 @@
     toFront('cards', card);
     const w = el.offsetWidth, h = el.offsetHeight;
     // Platz für die Ratespiel-Zeile freihalten, die beim 21. Begriff erscheint
-    const vx = stage.scrollLeft, vy = stage.scrollTop, vw = stage.clientWidth;
-    const vh = stage.clientHeight - (ratezeile.hidden ? 56 : 0);
+    const vx = stage.scrollLeft / zm, vy = stage.scrollTop / zm, vw = stage.clientWidth / zm;
+    const vh = (stage.clientHeight - (ratezeile.hidden ? 56 : 0)) / zm;
     let besteX = vx + 24, besteY = vy + 24, besterWert = Infinity;
     for (let i = 0; i < 40 && besterWert > 0; i++) {
       const x = vx + 20 + Math.random() * Math.max(0, vw - w - 40);
@@ -1161,13 +1224,13 @@
   }
 
   function neuerBereich() {
-    const vw = stage.clientWidth, vh = stage.clientHeight;
+    const vw = stage.clientWidth / zm, vh = stage.clientHeight / zm;
     const size = Math.round(Math.max(140, Math.min(240, Math.min(vw, vh) - 80)));
     const versatz = (state.areas.length % 5) * 26;
     const area = {
       id: uid(),
-      x: Math.max(RAND, Math.round(stage.scrollLeft + (vw - size) / 2 + versatz - 52)),
-      y: Math.max(RAND, Math.round(stage.scrollTop + (vh - size) / 2 + versatz - 52)),
+      x: Math.max(RAND, Math.round(stage.scrollLeft / zm + (vw - size) / 2 + versatz - 52)),
+      y: Math.max(RAND, Math.round(stage.scrollTop / zm + (vh - size) / 2 + versatz - 52)),
       w: size, h: size, label: '', color: BEREICH_STD, seed: newSeed()
     };
     state.areas.push(area);
@@ -2165,6 +2228,7 @@
     const haelt = halte(i), rater = rateIch(i);
     G.genutzt = 0; G.benutzt = {}; G.wartet = false;
     seiteRundeEl.classList.toggle('ratend', rater);
+    seiteRundeEl.classList.toggle('zeichnet', R.modus === 'zeichnen');
     const info = R.name + ' · Runde ' + R.nr + ' von ' + R.von;
     rundeInfo.textContent = info;
     begriffEl.textContent = haelt ? (R.begriff || '') : '';
@@ -2329,7 +2393,7 @@
   /* ---------- Zeichnen ---------- */
   // Das Zeichenblatt hat auf jedem Gerät dieselben logischen Maße (BW x BH) und wird nur skaliert,
   // damit beide Personen genau dasselbe Bild sehen.
-  const BW = 500, BH = 350;
+  const BW = 400, BH = 400;
   const zc = $('zeichenCanvas');
   const zctx = zc.getContext('2d');
   const blatt = $('blatt');
@@ -2504,7 +2568,7 @@
      ['loginBox', '#f6eedb', 2.2], ['mailWrap', '#fffaf0'], ['pwWrap', '#fffaf0'], ['btnLogin', '#e3cfa6', 2.1], ['btnLoginLokal', NORMAL, 2.1],
      ['raumBox', '#f6eedb', 2.2], ['btnRaeumeZurueck', NORMAL, 2], ['btnRaumNeu', '#e3cfa6', 2.1], ['codeWrap', '#fffaf0'],
      ['btnBeitreten', '#e3cfa6', 2.1], ['btnLokal', NORMAL, 2.1], ['btnAbmelden', '#e2b9a2', 2.1],
-     ['btnEinladen', NORMAL, 1.9], ['btnRaeume', NORMAL, 1.9], ['btnSichern', NORMAL, 1.9], ['btnAlles', '#e2b9a2', 1.9],
+     ['btnEinladen', NORMAL, 1.9], ['btnZoom', NORMAL, 1.9], ['btnRaeume', NORMAL, 1.9], ['btnSichern', NORMAL, 1.9], ['btnAlles', '#e2b9a2', 1.9],
      ['btnBeenden', NORMAL, 2], ['begriffBox', '#f6eedb', 2.2], ['zeichenRahmen', '#f6eedb', 2.2], ['werkzeuge', '#f6eedb', 2],
      ['btnRichtig', GRUEN, 2.2], ['btnWeiter', '#e3cfa6', 2.2],
      ['endeBox', '#f6eedb', 2.2], ['btnNochmal', '#e3cfa6', 2.1], ['btnZumCanvas', NORMAL, 2.1]
@@ -2516,6 +2580,7 @@
     // Canvas-Leiste
     btnAlles.addEventListener('click', alleEntfernen);
     $('btnSichern').addEventListener('click', sichern);
+    $('btnZoom').addEventListener('click', function () { setZoom(1, stage.clientWidth / 2, stage.clientHeight / 2); });
     btnRaeume.addEventListener('click', function () {
       if (Rm.user) zeigeSeite('raum'); else { zeigeSeite('login'); zeigeLoginForm(); }
     });
