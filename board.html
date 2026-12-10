@@ -596,12 +596,12 @@
   </section>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<!-- Zugangsdaten stehen in der separaten Datei config.js (neben dieser Datei), damit ein Update
+     dieser HTML-Datei sie nie überschreibt. Fehlt config.js, arbeitet die App lokal ohne Anmeldung. -->
+<script src="config.js"></script>
 <script>
-  // ===== EINSTELLUNGEN (Supabase) =====
-  // Project URL und PUBLISHABLE/anon Key deines Supabase-Projekts (nie den secret key!).
-  // Solange hier nichts steht, arbeitet die App lokal im Browser ohne Anmeldung.
-  var SUPABASE_URL = 'DEINE_PROJECT_URL';
-  var SUPABASE_KEY = 'DEIN_PUBLISHABLE_KEY';
+  window.SUPABASE_URL = window.SUPABASE_URL || '';
+  window.SUPABASE_KEY = window.SUPABASE_KEY || '';
 </script>
 <script>
 (function () {
