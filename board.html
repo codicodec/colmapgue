@@ -1487,7 +1487,7 @@
     leisteNotiz('Alles entfernt.', 4000);
   }
 
-  /* ----- Sichern als SVG ----- */
+  /* ----- Sichern als PNG ----- */
   const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
   function umbrechen(text, max) {
     const out = [];
@@ -1557,20 +1557,36 @@
     s += '</svg>\n';
     const d = new Date();
     const datum = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
-    const name = 'medien-board-' + (Rm.aktiv ? Rm.code : 'lokal') + '-' + datum + '.svg';
-    try {
-      const blob = new Blob([s], { type: 'image/svg+xml;charset=utf-8' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url; a.download = name;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
-      leisteNotiz('Gesichert als ' + name, 6000);
-    } catch (e) {
-      leisteNotiz('Sichern nicht möglich: ' + fehlerText(e), 6000);
-    }
+    const name = 'medien-board-' + (Rm.aktiv ? Rm.code : 'lokal') + '-' + datum + '.png';
+    const fehler = function (e) { leisteNotiz('Sichern nicht möglich: ' + fehlerText(e), 6000); };
+    // SVG -> Bild -> Leinwand -> PNG (doppelte Auflösung, damit es scharf bleibt)
+    const svgUrl = URL.createObjectURL(new Blob([s], { type: 'image/svg+xml;charset=utf-8' }));
+    const img = new Image();
+    img.onload = function () {
+      try {
+        const f = Math.min(2, 8000 / Math.max(W, H));
+        const cv = document.createElement('canvas');
+        cv.width = Math.round(W * f); cv.height = Math.round(H * f);
+        const cx = cv.getContext('2d');
+        cx.fillStyle = '#f6eedb';
+        cx.fillRect(0, 0, cv.width, cv.height);
+        cx.drawImage(img, 0, 0, cv.width, cv.height);
+        URL.revokeObjectURL(svgUrl);
+        cv.toBlob(function (blob) {
+          if (!blob) { fehler('Bild konnte nicht erzeugt werden'); return; }
+          const url = URL.createObjectURL(blob);
+          const a = document.createElement('a');
+          a.href = url; a.download = name;
+          document.body.appendChild(a);
+          a.click();
+          a.remove();
+          setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+          leisteNotiz('Gesichert als ' + name, 6000);
+        }, 'image/png');
+      } catch (e) { fehler(e); }
+    };
+    img.onerror = function () { URL.revokeObjectURL(svgUrl); fehler('Bild konnte nicht erzeugt werden'); };
+    img.src = svgUrl;
   }
 
   /* ================= Ratespiel ================= */
@@ -1581,6 +1597,8 @@
     { id: 'pantomime', name: 'Pantomime' }
   ];
   const ZEITEN = [5, 10, 15, 20, 25, 30];                       // Sekunden pro Runde (maximal 30)
+  const ZEITEN_ZEICHNEN = [5, 10, 15, 20, 25, 30, 35, 40, 45, 50, 55, 60];   // beim Zeichnen bis 60 Sekunden
+  const zeitenFuer = id => id === 'zeichnen' ? ZEITEN_ZEICHNEN : ZEITEN;
   const VERSUCHE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, null];       // null = unbegrenzt
   const ROT = '#d98a7b', GRUEN = '#aac37d';
   const MALFARBEN = ['#4a3d2f', '#a8613a', '#d4a21f', '#6f8a4f', '#4f7a9b', '#b65c6b'];
@@ -1603,7 +1621,7 @@
           einst[m.id] = {
             an: !!v.an,
             runden: klemme(Math.round(+v.runden) || 3, 1, 7),
-            zeit: ZEITEN.indexOf(+v.zeit) >= 0 ? +v.zeit : 30,
+            zeit: zeitenFuer(m.id).indexOf(+v.zeit) >= 0 ? +v.zeit : 30,
             versuche: VERSUCHE.indexOf(v.versuche) >= 0 ? v.versuche : 3
           };
         }
@@ -1670,7 +1688,7 @@
   function schritt(modus, feld, richtung) {
     const s = einst[modus];
     if (feld === 'runden') s.runden = klemme(s.runden + richtung, 1, 7);
-    if (feld === 'zeit') s.zeit = ZEITEN[klemme(ZEITEN.indexOf(s.zeit) + richtung, 0, ZEITEN.length - 1)];
+    if (feld === 'zeit') { const z = zeitenFuer(modus); s.zeit = z[klemme(z.indexOf(s.zeit) + richtung, 0, z.length - 1)]; }
     if (feld === 'versuche') s.versuche = VERSUCHE[klemme(VERSUCHE.indexOf(s.versuche) + richtung, 0, VERSUCHE.length - 1)];
     speichereEinst();
     zeigeModi();
@@ -1735,8 +1753,9 @@
       ui.wert.versuche.classList.toggle('klein', s.versuche === null);
       ui.minus.runden.disabled = s.runden <= 1;
       ui.plus.runden.disabled = s.runden >= 7;
-      ui.minus.zeit.disabled = s.zeit <= ZEITEN[0];
-      ui.plus.zeit.disabled = s.zeit >= ZEITEN[ZEITEN.length - 1];
+      const zl = zeitenFuer(m.id);
+      ui.minus.zeit.disabled = s.zeit <= zl[0];
+      ui.plus.zeit.disabled = s.zeit >= zl[zl.length - 1];
       ui.minus.versuche.disabled = s.versuche === 1;
       ui.plus.versuche.disabled = s.versuche === null;
     });
