@@ -1,0 +1,2607 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Medien - Was, Wo und Wofür</title>
+<style>
+  :root {
+    --papier: #f6eedb;
+    --seite: #ecdfc4;
+    --sand: #e3cfa6;
+    --sand-dunkel: #cfb185;
+    --tinte: #4a3d2f;
+    --akzent: #a8613a;
+    --mono: ui-monospace, "SF Mono", "Cascadia Mono", Menlo, Consolas, "Liberation Mono", "Courier New", monospace;
+  }
+
+  * { box-sizing: border-box; }
+  [hidden] { display: none !important; }
+
+  html, body { height: 100%; margin: 0; }
+
+  body {
+    background: var(--seite);
+    color: var(--tinte);
+    font-family: var(--mono);
+    font-variant-ligatures: none;
+    display: flex;
+    flex-direction: column;
+    height: 100vh;
+    height: 100dvh;
+    overflow: hidden;
+    overscroll-behavior: none;
+    padding-top: env(safe-area-inset-top);
+    -webkit-tap-highlight-color: transparent;
+    -webkit-user-select: none;
+    user-select: none;
+  }
+
+  /* ---------- Handgezeichnete Ränder ----------
+     Jedes Element mit .rough-host bekommt per Skript ein SVG hinter den Inhalt gelegt,
+     das Füllung und Rand mit zufälligem Wackeln zeichnet. */
+  .rough-host { position: relative; isolation: isolate; }
+  .rough {
+    position: absolute; left: 0; top: 0;
+    z-index: -1; overflow: visible; pointer-events: none;
+  }
+
+  /* ---------- Banner ---------- */
+  .banner { margin: 12px 14px 6px; padding: 14px 18px; text-align: center; }
+  .banner h1 {
+    margin: 0;
+    font-size: clamp(17px, 4.4vw, 28px);
+    font-weight: 700;
+    letter-spacing: .01em;
+  }
+
+  /* ---------- Canvas-Rahmen ---------- */
+  .rahmen { flex: 1; min-height: 0; margin: 8px 14px; }
+
+  #stage {
+    position: absolute; top: 9px; right: 9px; bottom: 9px; left: 9px;
+    overflow: auto;
+    scrollbar-width: thin;
+    scrollbar-color: var(--sand-dunkel) transparent;
+  }
+
+  #board {
+    position: relative;
+    background-image: radial-gradient(rgba(110, 85, 50, .26) 1px, transparent 1.3px);
+    background-size: 24px 24px;
+  }
+
+  .layer { position: absolute; top: 0; right: 0; bottom: 0; left: 0; pointer-events: none; }
+  #areaLayer { z-index: 1; }
+  #links { position: absolute; left: 0; top: 0; z-index: 2; overflow: visible; pointer-events: none; }
+  #links .hit { fill: none; stroke: transparent; stroke-width: 18; pointer-events: stroke; cursor: pointer; }
+  #cardLayer { z-index: 3; }
+
+  /* ---------- Karten ---------- */
+  .card {
+    position: absolute; pointer-events: auto;
+    min-width: 84px; max-width: 220px;
+    padding: 11px 16px;
+    font-size: 15px; line-height: 1.3; text-align: center;
+    word-break: break-word;
+    cursor: grab; touch-action: none;
+  }
+  .card .txt { display: block; outline: none; }
+  .card.edit { cursor: text; }
+  .card.edit .txt, .area.edit .lbl { -webkit-user-select: text; user-select: text; cursor: text; }
+
+  .handle {
+    position: absolute; right: -15px; top: 50%;
+    width: 26px; height: 26px; margin-top: -13px;
+    border: 2px solid var(--tinte);
+    border-radius: 52% 48% 55% 45% / 48% 55% 45% 52%;
+    background: var(--papier);
+    opacity: 0; cursor: crosshair; touch-action: none;
+    transition: opacity .12s;
+  }
+  .handle::after {
+    content: ""; position: absolute; left: 50%; top: 50%;
+    width: 8px; height: 8px; margin: -4px 0 0 -4px;
+    border-radius: 50%; background: var(--tinte);
+  }
+  .card:hover .handle, .card.sel .handle, .card.ziel .handle { opacity: 1; }
+  .card.ziel { transform: scale(1.06); }
+
+  .card.neu { animation: puls .9s ease-in-out 3; }
+  @keyframes puls { 50% { transform: scale(1.1); } }
+
+  /* ---------- Bereiche ---------- */
+  .area {
+    position: absolute; pointer-events: auto;
+    cursor: grab; touch-action: none;
+  }
+  .area .lbl {
+    position: absolute; left: 14px; top: 10px; right: 14px;
+    font-size: 13px; font-weight: 700; letter-spacing: .04em;
+    outline: none; min-height: 1.2em; opacity: .85;
+    overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  }
+  .area.sel .lbl:empty::before { content: "Bereich benennen …"; opacity: .45; font-weight: 400; }
+  .grip {
+    position: absolute; width: 18px; height: 18px;
+    border: 2px solid var(--tinte); background: var(--papier);
+    border-radius: 40% 55% 45% 50%;
+    display: none; touch-action: none; z-index: 2;
+  }
+  .grip.nw { left: -9px;  top: -9px;    cursor: nwse-resize; }
+  .grip.ne { right: -9px; top: -9px;    cursor: nesw-resize; }
+  .grip.sw { left: -9px;  bottom: -9px; cursor: nesw-resize; }
+  .grip.se { right: -9px; bottom: -9px; cursor: nwse-resize; display: block; opacity: .75; }
+  .area.sel .grip { display: block; opacity: 1; }
+
+  /* ---------- Hinweise auf dem Canvas ---------- */
+  .leer {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 1;
+    display: flex; align-items: center; justify-content: center;
+    padding: 24px; text-align: center; line-height: 1.6;
+    pointer-events: none; opacity: .75;
+  }
+  .hinweis {
+    position: absolute; left: 20px; top: 16px; right: 20px; z-index: 1;
+    font-size: 12px; line-height: 1.5; opacity: .6; pointer-events: none;
+  }
+
+  /* ---------- Farbleiste (erscheint bei Auswahl) ---------- */
+  .farbleiste {
+    position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%);
+    z-index: 4; max-width: calc(100% - 24px);
+    display: flex; align-items: center; gap: 10px;
+    padding: 9px 16px; font-size: 13px;
+  }
+  .swatch {
+    width: 30px; height: 30px; padding: 0;
+    border: 0; background: none; cursor: pointer;
+  }
+  .swatch.sel { transform: scale(1.18); }
+
+  /* ---------- Sammeln-Ansicht ---------- */
+  .sammeln {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 5;
+    display: flex; align-items: center; justify-content: center;
+    padding: 18px;
+  }
+  .panel {
+    width: min(100%, 480px);
+    padding: 26px 24px 22px;
+    display: flex; flex-direction: column; gap: 16px;
+  }
+  .panel label { font-size: 19px; font-weight: 700; }
+  .eingabe { display: block; padding: 0; }
+  .eingabe input {
+    display: block; width: 100%;
+    padding: 14px 16px;
+    font: inherit; font-size: 18px; color: inherit;
+    background: transparent; border: 0; outline: none;
+    -webkit-user-select: text; user-select: text;
+  }
+  .eingabe input::placeholder { color: rgba(74, 61, 47, .45); }
+  .eingabe:focus-within { transform: translateY(-1px); }
+  .meldung { margin: 0; min-height: 2.6em; font-size: 13px; line-height: 1.5; opacity: .8; }
+
+  /* ---------- Felder (Buttons) ---------- */
+  .feld {
+    min-height: 58px; padding: 10px 8px;
+    font: inherit; font-weight: 700;
+    font-size: clamp(13px, 3.6vw, 17px);
+    color: inherit; background: none; border: 0;
+    cursor: pointer;
+    transition: transform .12s;
+  }
+  .feld:hover { transform: translateY(-2px) rotate(-.4deg); }
+  .feld:active { transform: translateY(1px); }
+  .feld:focus-visible, .swatch:focus-visible {
+    outline: 3px dashed var(--akzent); outline-offset: 3px;
+  }
+  .panel .feld { width: 100%; }
+
+  .unten { padding: 6px 14px calc(12px + env(safe-area-inset-bottom)); }
+  .felder { display: flex; gap: 12px; }
+  .felder .feld { flex: 1; }
+
+  /* ================= Ratespiel ================= */
+  #seiteCanvas { flex: 1; min-height: 0; display: flex; flex-direction: column; }
+
+  .ratezeile { display: flex; justify-content: center; margin: 0 14px 4px; }
+  .ratefeld { display: inline-flex; align-items: center; justify-content: center; gap: 12px; width: auto; min-height: 50px; padding: 6px 26px; }
+  .ratte { width: 50px; height: 31px; flex: 0 0 auto; }
+
+  .seite {
+    flex: 1; min-height: 0; position: relative;
+    display: flex; flex-direction: column; gap: 14px;
+    padding: 10px 14px calc(14px + env(safe-area-inset-bottom));
+    overflow-x: hidden; overflow-y: auto;
+  }
+  .schmal { align-self: center; width: 100%; max-width: 700px; }
+  .kopfzeile { display: flex; align-items: center; gap: 14px; flex: 0 0 auto; }
+  .kopfzeile h2 { margin: 0; font-size: clamp(18px, 4.6vw, 26px); }
+  .feld.klein { min-height: 42px; padding: 6px 16px; font-size: 14px; flex: 0 0 auto; }
+  .feld:disabled { cursor: default; }
+  .feld:disabled:hover { transform: none; }
+  .aktionen { display: flex; gap: 12px; flex: 0 0 auto; }
+  .aktionen .feld { flex: 1; }
+
+  /* Regeln */
+  .box { padding: 20px 22px 24px; }
+  .box h2 { margin: 0 0 6px; font-size: clamp(24px, 6vw, 32px); }
+  .box h3 { margin: 20px 0 8px; font-size: 17px; }
+  .zeilen { list-style: none; margin: 0; padding: 0; counter-reset: z; }
+  .zeilen li {
+    counter-increment: z; padding: 7px 2px; min-height: 2.3em; font-size: 15px;
+    border-bottom: 2px dotted rgba(74, 61, 47, .4); color: rgba(74, 61, 47, .55);
+  }
+  .zeilen li::before { content: counter(z) ". "; }
+
+  /* Spielmodi */
+  .modi { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 10px; }
+  .modus { display: flex; flex-direction: column; gap: 10px; min-width: 0; }
+  .modus .modusKopf { width: 100%; font-size: clamp(12px, 3.5vw, 17px); padding: 6px 4px; }
+  .regler { padding: 8px 4px 12px; text-align: center; display: flex; flex-direction: column; align-items: center; gap: 4px; }
+  .rlbl { font-size: 12px; opacity: .8; }
+  .wert { font-size: clamp(22px, 6.5vw, 30px); font-weight: 700; line-height: 1.2; min-height: 1.2em; }
+  .wert.klein { font-size: clamp(11px, 3.1vw, 15px); padding-top: .5em; }
+  .pm { display: flex; gap: 8px; }
+  .pm button { width: 36px; height: 34px; padding: 0; font: inherit; font-size: 20px; font-weight: 700; color: inherit; background: none; border: 0; cursor: pointer; }
+  .pm button:disabled { opacity: .35; cursor: default; }
+  .modus:not(.an) .regler { opacity: .4; pointer-events: none; }
+  .meldung.mitig { text-align: center; min-height: 1.5em; }
+
+  /* Runde */
+  #seiteRunde { overflow: hidden; }
+  .rundenkopf { display: flex; align-items: center; justify-content: space-between; gap: 10px; flex: 0 0 auto; }
+  .rundenInfo { flex: 1; text-align: center; font-size: 14px; font-weight: 700; }
+  .begriffBox { padding: 16px 14px; text-align: center; flex: 0 0 auto; }
+  .begriff { margin: 0; font-size: clamp(34px, 10vw, 78px); line-height: 1.1; font-weight: 700; overflow-wrap: anywhere; }
+  .rundeMeldung { margin: 6px 0 0; min-height: 1.4em; font-size: 14px; font-weight: 700; color: var(--akzent); }
+  .mitte { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; }
+  .timer { font-weight: 700; letter-spacing: .05em; font-variant-numeric: tabular-nums; }
+  .timer.gross { font-size: clamp(64px, 22vw, 150px); line-height: 1; }
+  .timer.klein { font-size: 22px; flex: 0 0 auto; }
+  .timer.knapp { color: var(--akzent); }
+
+  .zeichnen { flex: 1; min-height: 0; display: flex; flex-direction: column; gap: 10px; }
+  .zeichenflaeche { flex: 1; min-height: 140px; }
+  .zeichenflaeche .innen {
+    position: absolute; top: 9px; right: 9px; bottom: 9px; left: 9px; overflow: hidden;
+    background-image: radial-gradient(rgba(110, 85, 50, .26) 1px, transparent 1.3px);
+    background-size: 24px 24px;
+  }
+  #zeichenCanvas { display: block; width: 100%; height: 100%; touch-action: none; cursor: crosshair; }
+  .werkzeuge { display: flex; flex-wrap: wrap; gap: 8px 14px; align-items: center; justify-content: center; padding: 10px 12px; }
+  .wzgruppe { display: flex; gap: 8px; align-items: center; }
+  .wz { position: relative; width: 38px; height: 38px; padding: 0; background: none; border: 0; cursor: pointer; color: inherit; font: inherit; }
+  .wz .pt { position: absolute; left: 50%; top: 50%; border-radius: 50%; background: var(--tinte); transform: translate(-50%, -50%); }
+  .wz.breit { width: auto; padding: 0 14px; font-size: 13px; font-weight: 700; }
+  .wz.sel { transform: scale(1.1); }
+
+  .versuche { display: flex; flex-wrap: wrap; gap: 8px; justify-content: center; flex: 0 0 auto; }
+  .versuche .feld { flex: 1 1 calc(20% - 8px); min-width: 78px; min-height: 48px; font-size: 13px; padding: 6px 4px; }
+  .versuche .feld:disabled:not(.rot) { opacity: .55; }
+
+  .vorlauf {
+    position: absolute; top: 0; right: 0; bottom: 0; left: 0; z-index: 20;
+    display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 10px;
+    background: rgba(236, 223, 196, .97); text-align: center;
+  }
+  .vl-info { font-size: clamp(16px, 4.2vw, 24px); font-weight: 700; }
+  .vl-begriff { margin: 0; padding: 0 14px; font-size: clamp(30px, 9vw, 64px); line-height: 1.1; font-weight: 700; overflow-wrap: anywhere; }
+  .vorlauf .zahl { font-size: min(34vw, 30vh, 200px); font-weight: 700; line-height: 1; }
+  .vorlauf .zahl.pop { animation: pop .4s ease-out; }
+  @keyframes pop { from { transform: scale(.55); opacity: .2; } to { transform: scale(1); opacity: 1; } }
+
+  /* Leiste, Anmeldung, Räume */
+  .leiste { display: flex; flex-wrap: wrap; align-items: center; justify-content: center; gap: 6px 8px; margin: 0 14px 4px; }
+  .raumInfo { flex: 1 1 100%; text-align: center; font-size: 12px; line-height: 1.4; opacity: .85; min-height: 1.4em; overflow-wrap: anywhere; }
+  .feld.mini { min-height: 34px; padding: 4px 12px; font-size: 12px; flex: 0 0 auto; }
+  .raumliste { display: flex; flex-direction: column; gap: 10px; }
+  .raumliste .feld { width: 100%; min-height: 42px; }
+  .eingabe input[type="password"], .eingabe input.mail { font-size: 16px; }
+
+  /* Zu zweit */
+  .frage { display: none; text-align: center; line-height: 1; }
+  .frage span { display: inline-block; font-weight: 700; font-size: clamp(44px, 12vw, 72px); transform-origin: 50% 85%; animation: tanz 1.1s ease-in-out infinite; }
+  .frage.gross span { font-size: clamp(90px, 28vw, 170px); }
+  @keyframes tanz {
+    0% { transform: rotate(-14deg) translateY(0); }
+    25% { transform: rotate(0deg) translateY(-16px) scale(1.08); }
+    50% { transform: rotate(14deg) translateY(0); }
+    75% { transform: rotate(0deg) translateY(-16px) scale(1.08); }
+    100% { transform: rotate(-14deg) translateY(0); }
+  }
+  #seiteRunde.ratend .begriffBox .frage { display: block; }
+  #seiteRunde.ratend .begriff, #seiteRunde.ratend .rundenInfo { display: none; }
+  #seiteRunde.ratend #werkzeuge, #seiteRunde.ratend .aktionen { display: none; }
+  #seiteRunde.ratend #zeichenCanvas { pointer-events: none; cursor: default; }
+  .vorlauf .frage { display: block; }
+  .vorlauf .frage[hidden], .vorlauf .vl-begriff[hidden] { display: none; }
+  .blatt { position: absolute; border: 2px dashed rgba(74, 61, 47, .28); pointer-events: none; }
+  .raumblock { display: flex; flex-direction: column; gap: 12px; }
+  .raumtext { margin: 0; font-size: 14px; line-height: 1.5; }
+  .trenner { text-align: center; margin: 2px 0; opacity: .7; font-size: 13px; }
+  .codezeile { display: flex; gap: 10px; align-items: stretch; }
+  .codezeile .eingabe { flex: 1; min-width: 0; }
+  .codezeile .eingabe input { text-transform: uppercase; letter-spacing: .25em; text-align: center; }
+  .codezeile .feld { flex: 0 0 auto; }
+  .code { font-size: clamp(34px, 10vw, 52px); font-weight: 700; letter-spacing: .25em; text-align: center; padding: 2px 0 2px .25em; -webkit-user-select: text; user-select: text; }
+  .eingabe input.klein { font-size: 13px; padding: 10px 12px; }
+
+  /* Ende */
+  .ergebnisse { list-style: none; margin: 12px 0 0; padding: 0; font-size: 15px; line-height: 1.8; }
+  .ergebnisse .ok { color: #4f6b2e; }
+  .ergebnisse .nein { color: #9a4a3a; }
+
+  /* Fehleranzeige: erscheint nur, falls im Skript etwas schiefgeht */
+  #fehlerbox {
+    position: fixed; left: 12px; right: 12px; top: 8px; z-index: 99;
+    padding: 8px 12px; font-size: 12px; line-height: 1.5;
+    background: #e2b9a2; border: 2px solid var(--tinte);
+    -webkit-user-select: text; user-select: text;
+  }
+
+  @media (prefers-reduced-motion: reduce) {
+    .card.neu { animation: none; }
+    .feld, .handle { transition: none; }
+    .frage span { animation: none; }
+  }
+</style>
+</head>
+<body>
+
+  <div id="fehlerbox" hidden></div>
+  <script>
+    // Zeigt Skriptfehler sichtbar an, statt dass die Seite stillschweigend nicht reagiert.
+    window.addEventListener('error', function (e) {
+      var box = document.getElementById('fehlerbox');
+      if (!box) return;
+      box.hidden = false;
+      box.textContent = 'Fehler im Skript: ' + (e.message || 'unbekannt') + (e.lineno ? ' (Zeile ' + e.lineno + ')' : '');
+    });
+  </script>
+
+  <!-- ================= Seite: Canvas ================= -->
+  <div id="seiteCanvas">
+
+  <header class="banner rough-host" id="banner">
+    <h1>Medien - Was, Wo und Wofür.</h1>
+  </header>
+
+  <div class="leiste" id="leiste">
+    <div class="raumInfo" id="raumInfo" aria-live="polite"></div>
+    <button class="feld mini" id="btnRaeume" type="button" hidden>Räume</button>
+    <button class="feld mini" id="btnEinladen" type="button" hidden>Einladen</button>
+    <button class="feld mini" id="btnSichern" type="button">Sichern</button>
+    <button class="feld mini" id="btnAlles" type="button">Alles entfernen</button>
+  </div>
+
+  <!-- Erscheint erst, wenn mindestens 21 verschiedene Begriffe auf dem Canvas liegen -->
+  <div class="ratezeile" id="ratezeile" hidden>
+    <button class="feld ratefeld" id="btnRatespiel" type="button">
+      <svg class="ratte" viewBox="0 0 64 40" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+        <path d="M12 29C10 20 18 13 29 13C38 13 44 16 49 21L60 25L50 29C44 34 26 35 12 29Z"/>
+        <path d="M11 29C4 31 1 24 5 18C8 14 5 10 2 11"/>
+        <circle cx="43" cy="15.5" r="4.6"/>
+        <path d="M25 34l-3 4.5M40 32.5l2.5 5"/>
+        <path d="M56 24l7-3.5M56 26.5l7 2.5"/>
+        <circle cx="51" cy="22" r="1.4" fill="currentColor" stroke="none"/>
+        <circle cx="60" cy="25" r="1.7" fill="currentColor" stroke="none"/>
+      </svg>
+      <span>Ratespiel</span>
+    </button>
+  </div>
+
+  <main class="rahmen rough-host" id="rahmen">
+    <div id="stage">
+      <div id="board">
+        <div class="layer" id="areaLayer"></div>
+        <svg id="links" aria-hidden="true"><g id="gl"></g><path id="tmp" fill="none" stroke="#a8613a" stroke-width="2.5" stroke-dasharray="6 5" stroke-linecap="round"/></svg>
+        <div class="layer" id="cardLayer"></div>
+      </div>
+    </div>
+
+    <div class="leer" id="leer" hidden>
+      <p>Noch ist das Canvas leer.<br>Tippe unten auf „Sammeln“ und trage Medien ein.</p>
+    </div>
+    <div class="hinweis" id="hinweis" hidden>
+      Tipp: Punkt am Kartenrand auf eine andere Karte ziehen = verbinden. Auswahl noch einmal antippen = umbenennen.
+    </div>
+
+    <div class="farbleiste rough-host" id="farben" hidden role="group" aria-label="Farbe wählen">
+      <span>Farbe:</span>
+    </div>
+
+    <section class="sammeln" id="sammeln" hidden>
+      <div class="panel rough-host" id="formMedium" role="group" aria-labelledby="lblMedium">
+        <label for="medium" id="lblMedium">Gib ein Medium ein:</label>
+        <div class="eingabe rough-host" id="eingabe">
+          <input id="medium" type="text" maxlength="60" placeholder="z. B. Podcast, Zeitung, Film …" enterkeyhint="done">
+        </div>
+        <button class="feld" id="btnHinzu" type="button">Hinzufügen</button>
+        <p class="meldung" id="meldung" aria-live="polite"></p>
+      </div>
+    </section>
+  </main>
+
+  <footer class="unten">
+    <nav class="felder" aria-label="Aktionen">
+      <button class="feld" id="btnSammeln" type="button" aria-pressed="false">Sammeln</button>
+      <button class="feld" id="btnZuordnen" type="button" aria-pressed="true">Zuordnen</button>
+      <button class="feld" id="btnBereich" type="button">Neuer Bereich</button>
+      <button class="feld" id="btnEntfernen" type="button" hidden>Entfernen</button>
+    </nav>
+  </footer>
+
+  </div><!-- Ende Seite: Canvas -->
+
+  <!-- ================= Seite: Regeln ================= -->
+  <section class="seite" id="seiteRegeln" hidden>
+    <div class="kopfzeile schmal">
+      <button class="feld klein" id="btnRegelnZurueck" type="button">← Zurück</button>
+    </div>
+    <article class="box schmal rough-host" id="regelnBox">
+      <h2>Regeln</h2>
+
+      <!-- ===== HIER DIE REGELN EINTRAGEN =====
+           Jede Zeile unten (<li>) ist ein Platzhalter. Ersetze den Text zwischen <li> und </li>.
+           Zeilen kannst du löschen oder weitere <li>…</li> ergänzen. -->
+
+      <h3>Erlaubt</h3>
+      <ol class="zeilen">
+        <li>Erklären mit Eigenschaften, also "Was kann/hat das?"</li>
+        <li>Erklären mit Nutzungsarten, also "Wie/Wofür wird es verwendet?"</li>
+        <li>Erklären mit allgemeinem Vergleich, z.B. (Smartphone).."wie tragbares Handy mit Touchscreen" </li>
+        <li>Begriffe zeichnen mit   Markennamen und Logos.</li>
+        <li>Begriffe darstellen mit Händen, Füßen und dem ganzen Körper.</li>
+      </ol>
+
+      <h3>Nicht erlaubt</h3>
+      <ol class="zeilen">
+        <li>Begriffe erklären mit Wörtern die im Wort vorkommen.</li>
+        <li>Begriffe erklären mit Markennamen, z.B. (Iphone).."ist das Handy von Apple."</li>
+        <li>Begriffe erklären mit ähnlichem Vergleich, z.B. (Ipad).."ist wie Iphone nur größer" </li>
+        <li>Begriffe zeichnen mit Wörtern oder Sätzen.</li>
+        <li>Begriffe darstellen mit anderen Gegenständen.</li>
+        <li>Reden beim Zeichnen und Darstellen, mit Ausnahme von "Nuooh", "Tzach", "Hrhmrhmr", usw. :D</li>
+      </ol>
+    </article>
+    <div class="aktionen schmal">
+      <button class="feld" id="btnGelesen" type="button">Gelesen</button>
+    </div>
+  </section>
+
+  <!-- ================= Seite: Spielmodi ================= -->
+  <section class="seite" id="seiteModi" hidden>
+    <div class="kopfzeile schmal">
+      <button class="feld klein" id="btnModiZurueck" type="button">← Zurück</button>
+      <h2>Spielmodi</h2>
+    </div>
+    <p class="meldung mitig schmal" id="modiStatus"></p>
+    <div class="modi schmal" id="modi"></div>
+    <p class="meldung mitig schmal" id="modiHinweis" aria-live="polite"></p>
+    <div class="aktionen schmal">
+      <button class="feld" id="btnStarten" type="button">Starten</button>
+    </div>
+  </section>
+
+  <!-- ================= Seite: Anmeldung ================= -->
+  <section class="seite" id="seiteLogin" hidden>
+    <div class="box schmal rough-host" id="loginBox">
+      <h2>Medien - Was, Wo und Wofür.</h2>
+      <p class="raumtext" id="loginHinweis" style="margin-top:6px"></p>
+      <p class="raumtext" id="loginLaden">Prüfe Anmeldung …</p>
+      <div class="raumblock" id="loginForm" hidden>
+        <div class="eingabe rough-host" id="mailWrap"><input id="loginMail" class="mail" type="text" inputmode="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="E-Mail"></div>
+        <div class="eingabe rough-host" id="pwWrap"><input id="loginPw" type="password" autocomplete="current-password" placeholder="Passwort"></div>
+        <button class="feld" id="btnLogin" type="button">Anmelden</button>
+      </div>
+      <p class="meldung mitig" id="loginStatus" aria-live="polite" style="margin-top:12px"></p>
+    </div>
+    <div class="aktionen schmal">
+      <button class="feld" id="btnLoginLokal" type="button">Lokal arbeiten (ohne Anmeldung)</button>
+    </div>
+  </section>
+
+  <!-- ================= Seite: Räume ================= -->
+  <section class="seite" id="seiteRaum" hidden>
+    <div class="kopfzeile schmal">
+      <button class="feld klein" id="btnRaeumeZurueck" type="button">← Zum Canvas</button>
+      <h2>Räume</h2>
+    </div>
+    <div class="box schmal rough-host" id="raumBox">
+      <p class="raumtext" id="angemeldet"></p>
+      <div class="raumblock" style="margin-top:12px">
+        <p class="raumtext">Ein Raum ist ein gemeinsames Canvas, das für alle Mitglieder gespeichert und live angezeigt wird.</p>
+        <button class="feld" id="btnRaumNeu" type="button">Neuen Raum erstellen</button>
+        <div class="trenner">oder mit Code beitreten</div>
+        <div class="codezeile">
+          <div class="eingabe rough-host" id="codeWrap"><input id="codeEin" type="text" maxlength="8" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false"></div>
+          <button class="feld" id="btnBeitreten" type="button">Beitreten</button>
+        </div>
+        <div class="trenner" id="listeTitel" hidden>Meine Räume</div>
+        <div class="raumliste" id="raumListe"></div>
+      </div>
+      <p class="meldung mitig" id="raumStatus" aria-live="polite" style="margin-top:12px"></p>
+    </div>
+    <div class="aktionen schmal">
+      <button class="feld" id="btnLokal" type="button">Lokal arbeiten</button>
+      <button class="feld" id="btnAbmelden" type="button">Abmelden</button>
+    </div>
+  </section>
+
+  <!-- ================= Seite: Runde ================= -->
+  <section class="seite" id="seiteRunde" hidden>
+    <div class="rundenkopf">
+      <button class="feld klein" id="btnBeenden" type="button">Beenden</button>
+      <div class="rundenInfo" id="rundeInfo"></div>
+      <div class="timer klein" id="timerKlein" hidden>00:30</div>
+    </div>
+    <div class="begriffBox rough-host" id="begriffBox">
+      <h2 class="begriff" id="begriff"></h2>
+      <div class="frage" aria-label="Du bist am Raten"><span>?</span></div>
+      <p class="rundeMeldung" id="rundeMeldung" aria-live="polite"></p>
+    </div>
+    <div class="mitte" id="mitte"><div class="timer gross" id="timerGross">00:30</div></div>
+    <div class="zeichnen" id="zeichnen" hidden>
+      <div class="zeichenflaeche rough-host" id="zeichenRahmen">
+        <div class="innen"><canvas id="zeichenCanvas"></canvas><div class="blatt" id="blatt"></div></div>
+      </div>
+      <div class="werkzeuge rough-host" id="werkzeuge"></div>
+    </div>
+    <div class="versuche" id="versuche"></div>
+    <div class="aktionen">
+      <button class="feld" id="btnRichtig" type="button">Richtig!</button>
+      <button class="feld" id="btnWeiter" type="button" hidden>Weiter</button>
+    </div>
+    <div class="vorlauf" id="vorlauf" hidden>
+      <div class="vl-info" id="vlInfo"></div>
+      <h2 class="vl-begriff" id="vlBegriff"></h2>
+      <div class="frage gross" id="vlFrage" hidden><span>?</span></div>
+      <div class="zahl" id="vlZahl">3</div>
+    </div>
+  </section>
+
+  <!-- ================= Seite: Ende ================= -->
+  <section class="seite" id="seiteEnde" hidden>
+    <div class="kopfzeile schmal"><h2>Geschafft!</h2></div>
+    <div class="box schmal rough-host" id="endeBox">
+      <p id="endeSumme" style="margin:0;font-weight:700;font-size:20px"></p>
+      <ol class="ergebnisse" id="endeListe"></ol>
+    </div>
+    <div class="aktionen schmal">
+      <button class="feld" id="btnNochmal" type="button">Nochmal spielen</button>
+      <button class="feld" id="btnZumCanvas" type="button">Zum Canvas</button>
+    </div>
+  </section>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script>
+  // ===== EINSTELLUNGEN (Supabase) =====
+  // Project URL und PUBLISHABLE/anon Key deines Supabase-Projekts (nie den secret key!).
+  // Solange hier nichts steht, arbeitet die App lokal im Browser ohne Anmeldung.
+  var SUPABASE_URL = 'https://yjbapxktfjecyjthoucp.supabase.co';
+  var SUPABASE_KEY = 'sb_publishable_uVcBs9U31FY-uC_d_ZcqPA_wYBA5G3r';
+</script>
+<script>
+(function () {
+  'use strict';
+
+  /* ================= Konstanten ================= */
+  const NS = 'http://www.w3.org/2000/svg';
+  const KEY = 'medien-board-v1';
+  const TINTE = '#4a3d2f';
+  const AKZENT = '#a8613a';
+  const FARBEN = [
+    { name: 'Papier',   c: '#faf3e3' },
+    { name: 'Sand',     c: '#e3cfa6' },
+    { name: 'Karamell', c: '#cfa971' },
+    { name: 'Ton',      c: '#d7a58a' },
+    { name: 'Salbei',   c: '#c4cba3' },
+    { name: 'Dunst',    c: '#bccacc' },
+    { name: 'Ocker',    c: '#e2c36b' }
+  ];
+  const KARTE_STD = FARBEN[0].c;
+  const BEREICH_STD = FARBEN[1].c;
+  const BEREICH_DECKKRAFT = 0.42;
+  const MIN = 90;
+  const RAND = 12; // Mindestabstand zum Canvas-Rand, damit Anfasser nicht abgeschnitten werden
+
+  const $ = id => document.getElementById(id);
+  const stage = $('stage'), board = $('board');
+  const areaLayer = $('areaLayer'), cardLayer = $('cardLayer');
+  const linksSvg = $('links'), gl = $('gl'), tmp = $('tmp');
+  const leerEl = $('leer'), hinweisEl = $('hinweis');
+  const farben = $('farben'), sammelnEl = $('sammeln');
+  const formMedium = $('formMedium'), medium = $('medium'), meldung = $('meldung');
+  const btnS = $('btnSammeln'), btnZ = $('btnZuordnen'), btnB = $('btnBereich'), btnE = $('btnEntfernen');
+  const ratezeile = $('ratezeile');
+  const MIN_BEGRIFFE = 21; // so viele verschiedene Begriffe braucht das Ratespiel (3 Modi x 7 Runden)
+
+  /* ================= Daten ================= */
+  // Alles, was gespeichert wird: Karten, Bereiche und Verbindungen.
+  // Später lässt sich genau dieses Objekt mit Supabase abgleichen.
+  let state = { cards: [], areas: [], links: [] };
+  try {
+    const raw = localStorage.getItem(KEY);
+    if (raw) {
+      const s = JSON.parse(raw);
+      if (s && Array.isArray(s.cards) && Array.isArray(s.areas) && Array.isArray(s.links)) state = s;
+    }
+  } catch (e) { /* ohne Speicher weiterarbeiten */ }
+
+  // Verbindung zum Raum (Supabase) – leer, solange lokal gearbeitet wird
+  const Rm = {
+    db: null, user: null, name: '', code: '', ch: null, joined: false, aktiv: false,
+    stateLokal: true,    // true = das Canvas stammt aus dem lokalen Speicher
+    leute: [], sid: Math.random().toString(36).slice(2, 10), notiz: '', notizTimer: null, auto: '', weg: null
+  };
+  const Sync = { snap: new Map() };   // zuletzt abgeglichener Stand: id -> JSON
+
+  let saveTimer = null;
+  function persist() {
+    clearTimeout(saveTimer);
+    saveTimer = setTimeout(function () {
+      if (Rm.aktiv) { flushSync(); return; }               // im Raum: Datenbank + alle anderen
+      if (!Rm.stateLokal) return;
+      try { localStorage.setItem(KEY, JSON.stringify(state)); } catch (e) { /* ignorieren */ }
+    }, Rm.aktiv ? 250 : 150);
+  }
+
+  const uid = () => Math.random().toString(36).slice(2, 9) + Date.now().toString(36).slice(-4);
+  const newSeed = () => Math.floor(Math.random() * 2147483647);
+  const getCard = id => state.cards.find(c => c.id === id);
+  const getArea = id => state.areas.find(a => a.id === id);
+  const els = new Map(); // id -> DOM-Element
+
+  /* ================= Handgezeichnete Ränder ================= */
+  function rng(seed) {
+    let a = seed >>> 0;
+    return function () {
+      a = (a + 0x6D2B79F5) | 0;
+      let t = Math.imul(a ^ (a >>> 15), 1 | a);
+      t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
+      return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
+    };
+  }
+  const fp = p => p[0].toFixed(1) + ',' + p[1].toFixed(1);
+
+  // Eine Kante von (x0,y0) nach (x1,y1): leicht schief, mit Überstand an den Ecken
+  function kante(r, x0, y0, x1, y1, jit, over) {
+    const dx = x1 - x0, dy = y1 - y0, len = Math.hypot(dx, dy) || 1;
+    const ux = dx / len, uy = dy / len, nx = -uy, ny = ux;
+    const n = Math.max(2, Math.round(len / 42));
+    const sa = (r() - 0.55) * 2 * over;
+    const ea = (r() - 0.45) * 2 * over;
+    const pts = [];
+    for (let i = 0; i <= n; i++) {
+      const t = i / n;
+      const along = sa + (len + ea - sa) * t;
+      const amp = (i === 0 || i === n) ? jit * 1.3 : jit;
+      const perp = (r() - 0.5) * 2 * amp;
+      pts.push([x0 + ux * along + nx * perp, y0 + uy * along + ny * perp]);
+    }
+    let d = 'M' + fp(pts[0]);
+    for (let i = 1; i < n; i++) {
+      const m = [(pts[i][0] + pts[i + 1][0]) / 2, (pts[i][1] + pts[i + 1][1]) / 2];
+      d += 'Q' + fp(pts[i]) + ' ' + fp(m);
+    }
+    d += 'L' + fp(pts[n]);
+    return { d: d, pts: pts };
+  }
+
+  function roughRect(w, h, seed, jit, over) {
+    const r = rng(seed);
+    const C = [[0, 0], [w, 0], [w, h], [0, h]];
+    let d = '';
+    const poly = [];
+    for (let i = 0; i < 4; i++) {
+      const a = C[i], b = C[(i + 1) % 4];
+      const e = kante(r, a[0], a[1], b[0], b[1], jit, over);
+      d += e.d;
+      for (let k = 0; k < e.pts.length - 1; k++) poly.push(e.pts[k]);
+    }
+    return { stroke: d, fill: 'M' + poly.map(fp).join('L') + 'Z' };
+  }
+
+  function drawRough(el) {
+    const o = el._rough;
+    if (!o) return;
+    const w = el.offsetWidth, h = el.offsetHeight;
+    if (w < 4 || h < 4) return;
+    let svg = el._svg;
+    if (!svg) {
+      svg = document.createElementNS(NS, 'svg');
+      svg.setAttribute('class', 'rough');
+      svg.setAttribute('aria-hidden', 'true');
+      el.insertBefore(svg, el.firstChild);
+      el._svg = svg;
+    }
+    // Falls der Inhalt des Elements neu gesetzt wurde (textContent), ist das SVG herausgefallen
+    if (svg.parentNode !== el) el.insertBefore(svg, el.firstChild);
+    svg.setAttribute('width', w);
+    svg.setAttribute('height', h);
+    svg.setAttribute('viewBox', '0 0 ' + w + ' ' + h);
+    svg.innerHTML = roughMarkup(w, h, o, el.classList.contains('sel'));
+  }
+
+  // Füllung + zwei wackelige Randlinien (wird auch beim Sichern als SVG verwendet)
+  function roughMarkup(w, h, o, sel) {
+    const jit = Math.min(2.3, 0.8 + Math.min(w, h) / 150);
+    const a = roughRect(w, h, o.seed, jit, 3.5);
+    const b = roughRect(w, h, o.seed ^ 0x9e3779b1, jit * 1.1, 4.5);
+    const stroke = sel ? AKZENT : TINTE;
+    const op = o.op == null ? 1 : o.op;
+    return '<path d="' + a.fill + '" fill="' + o.fill + '" fill-opacity="' + op + '" stroke="none"/>' +
+      '<path d="' + a.stroke + '" fill="none" stroke="' + stroke + '" stroke-width="' + (sel ? 2.6 : (o.sw || 1.9)) + '" stroke-linecap="round" stroke-linejoin="round"/>' +
+      '<path d="' + b.stroke + '" fill="none" stroke="' + stroke + '" stroke-width="' + (sel ? 1.4 : 1) + '" stroke-opacity=".55" stroke-linecap="round" stroke-linejoin="round"/>';
+  }
+
+  let linksQueued = false;
+  function scheduleLinks() {
+    if (linksQueued) return;
+    linksQueued = true;
+    requestAnimationFrame(function () { linksQueued = false; renderLinks(); });
+  }
+
+  const ro = ('ResizeObserver' in window) ? new ResizeObserver(function (entries) {
+    let dirty = false;
+    entries.forEach(function (en) {
+      drawRough(en.target);
+      if (en.target.classList.contains('card')) dirty = true;
+    });
+    if (dirty) scheduleLinks();
+  }) : null;
+
+  function registerRough(el, opts) {
+    el.classList.add('rough-host');
+    el._rough = opts;
+    if (ro) ro.observe(el);
+    drawRough(el);
+  }
+
+  /* ================= Karten ================= */
+  function place(el, o) {
+    el.style.left = o.x + 'px';
+    el.style.top = o.y + 'px';
+    if (o.w != null) { el.style.width = o.w + 'px'; el.style.height = o.h + 'px'; }
+  }
+
+  function toFront(key, obj) {
+    const arr = state[key];
+    const i = arr.indexOf(obj);
+    if (i < 0) return;
+    if (i !== arr.length - 1) { arr.splice(i, 1); arr.push(obj); }
+    arr.forEach(function (o, k) { const e = els.get(o.id); if (e) e.style.zIndex = k + 1; });
+  }
+
+  // Zieh-Hilfe: ruft onMove bei Bewegung und onEnd beim Loslassen auf (Maus und Touch)
+  function dragHelper(e, onMove, onEnd) {
+    const target = e.currentTarget;
+    const sx = e.clientX, sy = e.clientY;
+    let moved = false;
+    try { target.setPointerCapture(e.pointerId); } catch (err) { /* egal */ }
+    function mv(ev) {
+      const dx = ev.clientX - sx, dy = ev.clientY - sy;
+      if (!moved && Math.hypot(dx, dy) < 4) return;
+      moved = true;
+      onMove(dx, dy, ev);
+    }
+    function up(ev) {
+      target.removeEventListener('pointermove', mv);
+      target.removeEventListener('pointerup', up);
+      target.removeEventListener('pointercancel', up);
+      try { target.releasePointerCapture(e.pointerId); } catch (err) { /* egal */ }
+      onEnd(moved, ev);
+    }
+    target.addEventListener('pointermove', mv);
+    target.addEventListener('pointerup', up);
+    target.addEventListener('pointercancel', up);
+  }
+
+  function boardPoint(ev) {
+    const r = board.getBoundingClientRect();
+    return { x: ev.clientX - r.left, y: ev.clientY - r.top };
+  }
+
+  function startEdit(el, txt, obj, key, max) {
+    if (el.classList.contains('edit')) return;
+    const alt = obj[key] || '';
+    el.classList.add('edit');
+    txt.contentEditable = 'true';
+    txt.focus();
+    const range = document.createRange();
+    range.selectNodeContents(txt);
+    const s = window.getSelection();
+    s.removeAllRanges();
+    s.addRange(range);
+
+    function onPaste(ev) {
+      ev.preventDefault();
+      const t = (ev.clipboardData || window.clipboardData).getData('text');
+      document.execCommand('insertText', false, t.replace(/\s+/g, ' '));
+    }
+    function onKey(ev) {
+      if (ev.key === 'Enter') { ev.preventDefault(); txt.blur(); }
+      if (ev.key === 'Escape') { txt.textContent = alt; txt.blur(); }
+      ev.stopPropagation();
+    }
+    function fertig() {
+      txt.removeEventListener('paste', onPaste);
+      txt.removeEventListener('keydown', onKey);
+      txt.contentEditable = 'false';
+      el.classList.remove('edit');
+      let v = txt.textContent.replace(/\s+/g, ' ').trim().slice(0, max);
+      if (!v && key === 'text') v = alt;
+      obj[key] = v;
+      txt.textContent = v;
+      persist();
+      fitBoard();
+      renderLinks();
+      updateHints();
+    }
+    txt.addEventListener('paste', onPaste);
+    txt.addEventListener('keydown', onKey);
+    txt.addEventListener('blur', fertig, { once: true });
+  }
+
+  function makeCard(card) {
+    const el = document.createElement('div');
+    el.className = 'card';
+    el.dataset.id = card.id;
+    const txt = document.createElement('span');
+    txt.className = 'txt';
+    txt.textContent = card.text;
+    const handle = document.createElement('div');
+    handle.className = 'handle';
+    handle.title = 'Auf eine andere Karte ziehen, um zu verbinden';
+    el.append(txt, handle);
+    cardLayer.appendChild(el);
+    els.set(card.id, el);
+    place(el, card);
+    registerRough(el, { seed: card.seed, fill: card.color });
+
+    el.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (e.target.closest('.handle')) return;
+      if (el.classList.contains('edit')) return;
+      const warAusgewaehlt = isSel('card', card.id);
+      select('card', card.id);
+      toFront('cards', card);
+      const ox = card.x, oy = card.y;
+      dragHelper(e, function (dx, dy) {
+        card.x = Math.max(RAND, ox + dx);
+        card.y = Math.max(RAND, oy + dy);
+        place(el, card);
+        renderLinks();
+      }, function (moved) {
+        if (moved) { fitBoard(); persist(); }
+        else if (warAusgewaehlt) startEdit(el, txt, card, 'text', 60);
+      });
+    });
+    el.addEventListener('dblclick', function () { startEdit(el, txt, card, 'text', 60); });
+
+    // Verbindung ziehen
+    handle.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      e.stopPropagation();
+      e.preventDefault();
+      select('card', card.id);
+      let zielEl = null;
+      function zielFinden(ev) {
+        const u = document.elementFromPoint(ev.clientX, ev.clientY);
+        const c = u && u.closest ? u.closest('.card') : null;
+        return (c && c.dataset.id !== card.id) ? c : null;
+      }
+      dragHelper(e, function (dx, dy, ev) {
+        const p = boardPoint(ev);
+        const cx = card.x + el.offsetWidth / 2, cy = card.y + el.offsetHeight / 2;
+        tmp.setAttribute('d', 'M' + cx + ',' + cy + ' L' + p.x + ',' + p.y);
+        const z = zielFinden(ev);
+        if (z !== zielEl) {
+          if (zielEl) zielEl.classList.remove('ziel');
+          zielEl = z;
+          if (zielEl) zielEl.classList.add('ziel');
+        }
+      }, function (moved, ev) {
+        tmp.removeAttribute('d');
+        if (zielEl) zielEl.classList.remove('ziel');
+        const z = zielFinden(ev);
+        if (moved && z) connect(card.id, z.dataset.id);
+      });
+    });
+    return el;
+  }
+
+  /* ================= Bereiche ================= */
+  function makeArea(area) {
+    const el = document.createElement('div');
+    el.className = 'area';
+    el.dataset.id = area.id;
+    const lbl = document.createElement('div');
+    lbl.className = 'lbl';
+    lbl.textContent = area.label || '';
+    el.appendChild(lbl);
+    ['nw', 'ne', 'sw', 'se'].forEach(function (c) {
+      const g = document.createElement('div');
+      g.className = 'grip ' + c;
+      g.dataset.c = c;
+      el.appendChild(g);
+      g.addEventListener('pointerdown', function (e) {
+        if (e.pointerType === 'mouse' && e.button !== 0) return;
+        e.stopPropagation();
+        e.preventDefault();
+        select('area', area.id);
+        toFront('areas', area);
+        const o = { x: area.x, y: area.y, w: area.w, h: area.h };
+        dragHelper(e, function (dx, dy) {
+          let x = o.x, y = o.y, w = o.w, h = o.h;
+          if (c.includes('e')) w = Math.max(MIN, o.w + dx);
+          if (c.includes('s')) h = Math.max(MIN, o.h + dy);
+          if (c.includes('w')) { const nw = Math.max(MIN, o.w - dx); x = o.x + (o.w - nw); w = nw; }
+          if (c.includes('n')) { const nh = Math.max(MIN, o.h - dy); y = o.y + (o.h - nh); h = nh; }
+          if (x < RAND) { w -= RAND - x; x = RAND; }
+          if (y < RAND) { h -= RAND - y; y = RAND; }
+          area.x = x; area.y = y; area.w = Math.max(MIN, w); area.h = Math.max(MIN, h);
+          place(el, area);
+          drawRough(el);
+        }, function (moved) { if (moved) { fitBoard(); persist(); } });
+      });
+    });
+    areaLayer.appendChild(el);
+    els.set(area.id, el);
+    place(el, area);
+    registerRough(el, { seed: area.seed, fill: area.color, op: BEREICH_DECKKRAFT, sw: 2 });
+
+    el.addEventListener('pointerdown', function (e) {
+      if (e.pointerType === 'mouse' && e.button !== 0) return;
+      if (el.classList.contains('edit') && e.target.closest('.lbl')) return;
+      const warAusgewaehlt = isSel('area', area.id);
+      const aufLabel = !!e.target.closest('.lbl');
+      select('area', area.id);
+      toFront('areas', area);
+      // Karten, deren Mitte im Bereich liegt, wandern mit
+      const innen = state.cards.filter(function (c) {
+        const ce = els.get(c.id);
+        if (!ce) return false;
+        const cx = c.x + ce.offsetWidth / 2, cy = c.y + ce.offsetHeight / 2;
+        return cx >= area.x && cx <= area.x + area.w && cy >= area.y && cy <= area.y + area.h;
+      }).map(function (c) { return { c: c, x: c.x, y: c.y }; });
+      const ox = area.x, oy = area.y;
+      dragHelper(e, function (dx, dy) {
+        const nx = Math.max(RAND, ox + dx), ny = Math.max(RAND, oy + dy);
+        const rx = nx - ox, ry = ny - oy;
+        area.x = nx; area.y = ny;
+        place(el, area);
+        innen.forEach(function (i) {
+          i.c.x = Math.max(RAND, i.x + rx);
+          i.c.y = Math.max(RAND, i.y + ry);
+          place(els.get(i.c.id), i.c);
+        });
+        renderLinks();
+      }, function (moved) {
+        if (moved) { fitBoard(); persist(); }
+        else if (warAusgewaehlt && aufLabel) startEdit(el, lbl, area, 'label', 40);
+      });
+    });
+    el.addEventListener('dblclick', function () { startEdit(el, lbl, area, 'label', 40); });
+    return el;
+  }
+
+  /* ================= Auswahl ================= */
+  let sel = null;
+  function isSel(type, id) { return !!sel && sel.type === type && sel.id === id; }
+
+  function select(type, id) {
+    const prev = sel;
+    sel = type ? { type: type, id: id } : null;
+    if (prev && prev.type !== 'link') {
+      const e = els.get(prev.id);
+      if (e) { e.classList.remove('sel'); drawRough(e); }
+    }
+    if (sel && sel.type !== 'link') {
+      const e = els.get(sel.id);
+      if (e) { e.classList.add('sel'); drawRough(e); }
+    }
+    renderLinks();
+    updateBar();
+  }
+
+  function updateBar() {
+    const hat = !!sel;
+    btnE.hidden = !hat;
+    const faerbbar = hat && sel.type !== 'link';
+    farben.hidden = !faerbbar;
+    if (faerbbar) {
+      const o = sel.type === 'card' ? getCard(sel.id) : getArea(sel.id);
+      swatches.forEach(function (s) {
+        s.classList.toggle('sel', !!o && s._rough.fill === o.color);
+        drawRough(s);
+      });
+    }
+    updateHints();
+  }
+
+  function setColor(c) {
+    if (!sel || sel.type === 'link') return;
+    const o = sel.type === 'card' ? getCard(sel.id) : getArea(sel.id);
+    const e = els.get(sel.id);
+    if (!o || !e) return;
+    o.color = c;
+    e._rough.fill = c;
+    drawRough(e);
+    updateBar();
+    persist();
+  }
+
+  function removeSel() {
+    if (!sel) return;
+    const type = sel.type, id = sel.id;
+    if (type === 'card') {
+      state.cards = state.cards.filter(function (c) { return c.id !== id; });
+      state.links = state.links.filter(function (l) { return l.a !== id && l.b !== id; });
+    } else if (type === 'area') {
+      state.areas = state.areas.filter(function (a) { return a.id !== id; });
+    } else {
+      state.links = state.links.filter(function (l) { return l.id !== id; });
+    }
+    const e = els.get(id);
+    if (e) { if (ro) ro.unobserve(e); e.remove(); els.delete(id); }
+    sel = null;
+    renderLinks();
+    updateBar();
+    fitBoard();
+    persist();
+  }
+
+  /* ================= Verbindungen ================= */
+  function connect(a, b) {
+    if (a === b) return;
+    const gibtEs = state.links.some(function (l) { return (l.a === a && l.b === b) || (l.a === b && l.b === a); });
+    if (gibtEs) return;
+    state.links.push({ id: uid(), a: a, b: b, seed: newSeed() });
+    renderLinks();
+    updateHints();
+    persist();
+  }
+
+  function renderLinks() {
+    let h = '';
+    state.links.forEach(function (l) {
+      const A = getCard(l.a), B = getCard(l.b), ea = els.get(l.a), eb = els.get(l.b);
+      if (!A || !B || !ea || !eb) return;
+      const x1 = A.x + ea.offsetWidth / 2, y1 = A.y + ea.offsetHeight / 2;
+      const x2 = B.x + eb.offsetWidth / 2, y2 = B.y + eb.offsetHeight / 2;
+      const dx = x2 - x1, dy = y2 - y1, dist = Math.hypot(dx, dy) || 1;
+      const nx = -dy / dist, ny = dx / dist;
+      const r = rng(l.seed), k = Math.min(36, dist * 0.12);
+      const ctrl = function () {
+        const o = (r() - 0.5) * 2 * k;
+        return ((x1 + x2) / 2 + nx * o).toFixed(1) + ',' + ((y1 + y2) / 2 + ny * o).toFixed(1);
+      };
+      const von = x1.toFixed(1) + ',' + y1.toFixed(1), nach = x2.toFixed(1) + ',' + y2.toFixed(1);
+      const d1 = 'M' + von + ' Q' + ctrl() + ' ' + nach;
+      const d2 = 'M' + von + ' Q' + ctrl() + ' ' + nach;
+      const s = isSel('link', l.id);
+      const col = s ? AKZENT : TINTE;
+      h += '<g data-id="' + l.id + '"><path class="hit" d="' + d1 + '"/>' +
+        '<path d="' + d1 + '" fill="none" stroke="' + col + '" stroke-width="' + (s ? 3.2 : 2) + '" stroke-linecap="round"/>' +
+        '<path d="' + d2 + '" fill="none" stroke="' + col + '" stroke-width="1" stroke-opacity=".5" stroke-linecap="round"/></g>';
+    });
+    gl.innerHTML = h;
+  }
+
+  linksSvg.addEventListener('pointerdown', function (e) {
+    const g = e.target.closest ? e.target.closest('g[data-id]') : null;
+    if (!g) return;
+    e.stopPropagation();
+    select('link', g.dataset.id);
+  });
+
+  /* ================= Canvas-Größe ================= */
+  function fitBoard() {
+    let mx = 0, my = 0;
+    state.cards.forEach(function (c) {
+      const e = els.get(c.id);
+      if (e) { mx = Math.max(mx, c.x + e.offsetWidth); my = Math.max(my, c.y + e.offsetHeight); }
+    });
+    state.areas.forEach(function (a) { mx = Math.max(mx, a.x + a.w); my = Math.max(my, a.y + a.h); });
+    const W = Math.max(stage.clientWidth, mx + 260);
+    const H = Math.max(stage.clientHeight, my + 260);
+    board.style.width = W + 'px';
+    board.style.height = H + 'px';
+    linksSvg.setAttribute('width', W);
+    linksSvg.setAttribute('height', H);
+  }
+
+  board.addEventListener('pointerdown', function (e) {
+    if (e.target === board) select(null);
+  });
+
+  /* ================= Neue Karten und Bereiche ================= */
+  const neuIds = new Set();
+  let hinzugefuegt = 0;
+
+  function ueberlappung(x, y, w, h, ausser) {
+    let summe = 0;
+    state.cards.forEach(function (c) {
+      const e = els.get(c.id);
+      if (!e || c.id === ausser) return;
+      const ox = Math.max(0, Math.min(x + w + 10, c.x + e.offsetWidth) - Math.max(x - 10, c.x));
+      const oy = Math.max(0, Math.min(y + h + 10, c.y + e.offsetHeight) - Math.max(y - 10, c.y));
+      summe += ox * oy;
+    });
+    return summe;
+  }
+
+  function neueKarte(text) {
+    const card = { id: uid(), text: text, x: 0, y: 0, color: KARTE_STD, seed: newSeed() };
+    state.cards.push(card);
+    const el = makeCard(card);
+    toFront('cards', card);
+    const w = el.offsetWidth, h = el.offsetHeight;
+    // Platz für die Ratespiel-Zeile freihalten, die beim 21. Begriff erscheint
+    const vx = stage.scrollLeft, vy = stage.scrollTop, vw = stage.clientWidth;
+    const vh = stage.clientHeight - (ratezeile.hidden ? 56 : 0);
+    let besteX = vx + 24, besteY = vy + 24, besterWert = Infinity;
+    for (let i = 0; i < 40 && besterWert > 0; i++) {
+      const x = vx + 20 + Math.random() * Math.max(0, vw - w - 40);
+      const y = vy + 20 + Math.random() * Math.max(0, vh - h - 40);
+      const wert = ueberlappung(x, y, w, h, card.id);
+      if (wert < besterWert) { besterWert = wert; besteX = x; besteY = y; }
+    }
+    card.x = Math.round(besteX);
+    card.y = Math.round(besteY);
+    place(el, card);
+    neuIds.add(card.id);
+    fitBoard();
+    persist();
+    updateHints();
+  }
+
+  function neuerBereich() {
+    const vw = stage.clientWidth, vh = stage.clientHeight;
+    const size = Math.round(Math.max(140, Math.min(240, Math.min(vw, vh) - 80)));
+    const versatz = (state.areas.length % 5) * 26;
+    const area = {
+      id: uid(),
+      x: Math.max(RAND, Math.round(stage.scrollLeft + (vw - size) / 2 + versatz - 52)),
+      y: Math.max(RAND, Math.round(stage.scrollTop + (vh - size) / 2 + versatz - 52)),
+      w: size, h: size, label: '', color: BEREICH_STD, seed: newSeed()
+    };
+    state.areas.push(area);
+    makeArea(area);
+    toFront('areas', area);
+    fitBoard();
+    select('area', area.id);
+    persist();
+  }
+
+  /* ================= Ansichten ================= */
+  let view = 'zuordnen';
+  const AKTIV = '#dcc496', NORMAL = '#faf3e3';
+
+  function setView(v) {
+    view = v;
+    const s = v === 'sammeln';
+    select(null);
+    board.style.visibility = s ? 'hidden' : 'visible';
+    sammelnEl.hidden = !s;
+    btnS.setAttribute('aria-pressed', String(s));
+    btnZ.setAttribute('aria-pressed', String(!s));
+    btnS._rough.fill = s ? AKTIV : NORMAL;
+    btnZ._rough.fill = s ? NORMAL : AKTIV;
+    drawRough(btnS);
+    drawRough(btnZ);
+    if (s) {
+      medium.value = '';
+      meldung.textContent = hinzugefuegt ? 'Bisher gesammelt: ' + hinzugefuegt : '';
+      medium.focus();
+    } else {
+      neuIds.forEach(function (id) {
+        const e = els.get(id);
+        if (e) { e.classList.add('neu'); setTimeout(function () { e.classList.remove('neu'); }, 3000); }
+      });
+      neuIds.clear();
+    }
+    updateHints();
+  }
+
+  function updateHints() {
+    const zuordnen = view === 'zuordnen';
+    leerEl.hidden = !(zuordnen && state.cards.length === 0 && state.areas.length === 0);
+    hinweisEl.hidden = !(zuordnen && state.cards.length >= 2 && state.links.length === 0 && state.areas.length < 3);
+    ratezeile.hidden = begriffeListe().length < MIN_BEGRIFFE;
+  }
+
+  // Alle verschiedenen Begriffe vom Canvas (Groß-/Kleinschreibung zählt nicht)
+  function begriffeListe() {
+    const gesehen = new Set(), liste = [];
+    state.cards.forEach(function (c) {
+      const t = String(c.text || '').replace(/\s+/g, ' ').trim();
+      const k = t.toLowerCase();
+      if (t && !gesehen.has(k)) { gesehen.add(k); liste.push(t); }
+    });
+    return liste;
+  }
+
+  /* ================= Bedienung ================= */
+  // Bewusst ohne <form>: In eingebetteten Vorschauen ist das Absenden von Formularen oft gesperrt.
+  function hinzufuegen() {
+    const text = medium.value.replace(/\s+/g, ' ').trim();
+    if (!text) { medium.focus(); return; }
+    neueKarte(text);
+    hinzugefuegt++;
+    medium.value = '';
+    meldung.textContent = '„' + text + '“ liegt jetzt auf dem Canvas. Gesammelt: ' + hinzugefuegt;
+    medium.focus();
+  }
+  $('btnHinzu').addEventListener('click', hinzufuegen);
+  medium.addEventListener('keydown', function (e) {
+    if (e.key === 'Enter') { e.preventDefault(); hinzufuegen(); }
+  });
+
+  btnS.addEventListener('click', function () { setView('sammeln'); });
+  btnZ.addEventListener('click', function () { setView('zuordnen'); });
+  btnB.addEventListener('click', function () {
+    if (view !== 'zuordnen') setView('zuordnen');
+    neuerBereich();
+  });
+  btnE.addEventListener('click', removeSel);
+
+  document.addEventListener('keydown', function (e) {
+    const ziel = e.target;
+    const tippt = ziel && (ziel.tagName === 'INPUT' || ziel.isContentEditable);
+    if (tippt) return;
+    if ((e.key === 'Delete' || e.key === 'Backspace') && sel) { e.preventDefault(); removeSel(); }
+    if (e.key === 'Escape' && sel) select(null);
+  });
+
+  window.addEventListener('resize', function () {
+    if (seite === 'canvas') fitBoard();
+    else if (seite === 'runde') fitZeichnung();
+  });
+
+  /* ================= Gemeinsames Canvas: Abgleich, Sichern, Alles entfernen ================= */
+  const datCard = c => ({ text: c.text, x: Math.round(c.x), y: Math.round(c.y), color: c.color, seed: c.seed });
+  const datArea = a => ({ x: Math.round(a.x), y: Math.round(a.y), w: Math.round(a.w), h: Math.round(a.h), label: a.label || '', color: a.color, seed: a.seed });
+  const datLink = l => ({ a: l.a, b: l.b, seed: l.seed });
+  function datenVon(kind, o) { return kind === 'card' ? datCard(o) : kind === 'area' ? datArea(o) : datLink(o); }
+  function normJson(kind, o) { return JSON.stringify(datenVon(kind, o)); }
+
+  // alle Elemente des Canvas als id -> { kind, data, json }
+  function alleItems() {
+    const m = new Map();
+    [['card', state.cards], ['area', state.areas], ['link', state.links]].forEach(function (p) {
+      p[1].forEach(function (o) {
+        const d = datenVon(p[0], o);
+        m.set(o.id, { kind: p[0], data: d, json: JSON.stringify(d) });
+      });
+    });
+    return m;
+  }
+
+  let syncLaeuft = Promise.resolve();
+  // Änderungen seit dem letzten Abgleich an alle im Raum senden und in der Datenbank speichern
+  function flushSync() {
+    syncLaeuft = syncLaeuft.then(flushIntern, flushIntern);
+    return syncLaeuft;
+  }
+  async function flushIntern() {
+    if (!Rm.aktiv || !Rm.code) return;
+    clearTimeout(saveTimer);
+    const code = Rm.code;
+    const jetzt = alleItems();
+    const ups = [], dels = [];
+    jetzt.forEach(function (v, id) { if (Sync.snap.get(id) !== v.json) ups.push({ id: id, kind: v.kind, data: v.data }); });
+    Sync.snap.forEach(function (_, id) { if (!jetzt.has(id)) dels.push(id); });
+    if (!ups.length && !dels.length) return;
+    ups.forEach(function (u) { Sync.snap.set(u.id, jetzt.get(u.id).json); });
+    dels.forEach(function (id) { Sync.snap.delete(id); });
+    sendeRaum('b', { u: ups, d: dels });
+    try {
+      if (ups.length) {
+        const zeit = new Date().toISOString();
+        const r = await db().from('board_items').upsert(ups.map(function (u) {
+          return { code: code, id: u.id, kind: u.kind, data: u.data, updated_at: zeit };
+        }));
+        if (r && r.error) throw r.error;
+      }
+      for (let i = 0; i < dels.length; i += 100) {
+        const r = await db().from('board_items').delete().eq('code', code).in('id', dels.slice(i, i + 100));
+        if (r && r.error) throw r.error;
+      }
+    } catch (e) {
+      // beim nächsten Mal erneut versuchen
+      ups.forEach(function (u) { Sync.snap.delete(u.id); });
+      dels.forEach(function (id) { Sync.snap.set(id, 'wiederholen'); });
+      leisteNotiz('Speichern fehlgeschlagen – neuer Versuch …', 6000);
+      setTimeout(function () { persist(); }, 5000);
+    }
+  }
+
+  function entferneId(id) {
+    state.cards = state.cards.filter(function (c) { return c.id !== id; });
+    state.areas = state.areas.filter(function (a) { return a.id !== id; });
+    state.links = state.links.filter(function (l) { return l.id !== id && l.a !== id && l.b !== id; });
+    const e = els.get(id);
+    if (e) { if (ro) ro.unobserve(e); e.remove(); els.delete(id); }
+    if (sel && sel.id === id) sel = null;
+  }
+
+  function aktualisiereEl(kind, o) {
+    const e = els.get(o.id);
+    if (!e) return;
+    if (kind === 'card') {
+      const t = e.querySelector('.txt');
+      if (t && !e.classList.contains('edit') && t.textContent !== o.text) t.textContent = o.text;
+    } else {
+      const l = e.querySelector('.lbl');
+      if (l && !e.classList.contains('edit') && l.textContent !== (o.label || '')) l.textContent = o.label || '';
+    }
+    place(e, o);
+    e._rough.fill = o.color;
+    drawRough(e);
+  }
+
+  // Änderungen anderer Personen übernehmen
+  function anwenden(ups, dels) {
+    ups.forEach(function (u) {
+      if (!u || !u.id || !u.data) return;
+      const arr = u.kind === 'card' ? state.cards : u.kind === 'area' ? state.areas : u.kind === 'link' ? state.links : null;
+      if (!arr) return;
+      const vorh = arr.find(function (o) { return o.id === u.id; });
+      if (vorh) {
+        Object.assign(vorh, u.data);
+        Sync.snap.set(u.id, normJson(u.kind, vorh));
+        if (u.kind !== 'link') aktualisiereEl(u.kind, vorh);
+      } else {
+        const o = Object.assign({ id: u.id }, u.data);
+        arr.push(o);
+        Sync.snap.set(u.id, normJson(u.kind, o));
+        if (u.kind === 'card') makeCard(o); else if (u.kind === 'area') makeArea(o);
+        const e = els.get(u.id);
+        if (e) e.style.zIndex = arr.length;
+      }
+    });
+    dels.forEach(function (id) { Sync.snap.delete(id); entferneId(id); });
+    fitBoard();
+    renderLinks();
+    updateBar();
+  }
+
+  // Ganzes Canvas ersetzen
+  function setzeZustand(s) {
+    sel = null;
+    els.forEach(function (e) { if (ro) ro.unobserve(e); e.remove(); });
+    els.clear();
+    state = s;
+    state.areas.forEach(function (a) { makeArea(a); });
+    state.cards.forEach(function (c) { makeCard(c); });
+    state.areas.forEach(function (a, k) { const e = els.get(a.id); if (e) e.style.zIndex = k + 1; });
+    state.cards.forEach(function (c, k) { const e = els.get(c.id); if (e) e.style.zIndex = k + 1; });
+    fitBoard();
+    renderLinks();
+    updateBar();
+  }
+
+  function ladeLokal() {
+    let s = { cards: [], areas: [], links: [] };
+    try {
+      const raw = localStorage.getItem(KEY);
+      if (raw) {
+        const p = JSON.parse(raw);
+        if (p && Array.isArray(p.cards) && Array.isArray(p.areas) && Array.isArray(p.links)) s = p;
+      }
+    } catch (e) { /* leer starten */ }
+    Rm.stateLokal = true;
+    setzeZustand(s);
+  }
+
+  /* ----- Alles entfernen (zwei Tipper, kein Bestätigungsfenster) ----- */
+  const btnAlles = $('btnAlles');
+  let allesBereit = false, allesTimer = null;
+  function allesZuruecksetzen() {
+    clearTimeout(allesTimer);
+    allesBereit = false;
+    btnAlles.textContent = 'Alles entfernen';
+    drawRough(btnAlles);
+  }
+  function alleEntfernen() {
+    if (!allesBereit) {
+      allesBereit = true;
+      btnAlles.textContent = Rm.aktiv ? 'Wirklich für alle löschen?' : 'Wirklich alles löschen?';
+      drawRough(btnAlles);
+      allesTimer = setTimeout(allesZuruecksetzen, 4000);
+      return;
+    }
+    allesZuruecksetzen();
+    hinzugefuegt = 0;
+    setzeZustand({ cards: [], areas: [], links: [] });
+    updateHints();
+    persist();
+    leisteNotiz('Alles entfernt.', 4000);
+  }
+
+  /* ----- Sichern als SVG ----- */
+  const xmlEsc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
+  function umbrechen(text, max) {
+    const out = [];
+    let z = '';
+    String(text).split(/\s+/).filter(Boolean).forEach(function (wort) {
+      while (wort.length > max) {
+        if (z) { out.push(z); z = ''; }
+        out.push(wort.slice(0, max));
+        wort = wort.slice(max);
+      }
+      if (!z) z = wort;
+      else if ((z + ' ' + wort).length <= max) z += ' ' + wort;
+      else { out.push(z); z = wort; }
+    });
+    if (z) out.push(z);
+    return out.length ? out : [''];
+  }
+
+  function sichern() {
+    if (!state.cards.length && !state.areas.length) { leisteNotiz('Es gibt noch nichts zu sichern.', 4000); return; }
+    select(null);
+    const mass = function (o) { const e = els.get(o.id); return { w: e ? e.offsetWidth : (o.w || 100), h: e ? e.offsetHeight : (o.h || 40) }; };
+    let x0 = Infinity, y0 = Infinity, x1 = -Infinity, y1 = -Infinity;
+    const gr = function (x, y, w, h) { x0 = Math.min(x0, x); y0 = Math.min(y0, y); x1 = Math.max(x1, x + w); y1 = Math.max(y1, y + h); };
+    const cs = state.cards.map(function (c) { const m = mass(c); gr(c.x, c.y, m.w, m.h); return { c: c, w: m.w, h: m.h }; });
+    state.areas.forEach(function (a) { gr(a.x, a.y, a.w, a.h); });
+    const M = 30;
+    const vx = Math.floor(x0 - M), vy = Math.floor(y0 - M);
+    const W = Math.ceil(x1 - x0 + 2 * M), H = Math.ceil(y1 - y0 + 2 * M);
+    const fam = (getComputedStyle(document.body).fontFamily || 'monospace').replace(/"/g, "'");
+    let s = '<?xml version="1.0" encoding="UTF-8"?>\n' +
+      '<svg xmlns="http://www.w3.org/2000/svg" width="' + W + '" height="' + H + '" viewBox="' + vx + ' ' + vy + ' ' + W + ' ' + H + '" font-family="' + xmlEsc(fam) + '">\n' +
+      '<title>Medien - Was, Wo und Wofür.</title>\n' +
+      '<rect x="' + vx + '" y="' + vy + '" width="' + W + '" height="' + H + '" fill="#f6eedb"/>\n';
+    state.areas.forEach(function (a) {
+      s += '<g transform="translate(' + a.x + ',' + a.y + ')">' +
+        roughMarkup(a.w, a.h, { seed: a.seed, fill: a.color, op: BEREICH_DECKKRAFT, sw: 2 }, false);
+      if (a.label) s += '<text x="14" y="23" font-size="13" font-weight="700" letter-spacing="0.5" fill="' + TINTE + '" fill-opacity="0.85">' + xmlEsc(a.label) + '</text>';
+      s += '</g>\n';
+    });
+    const gr2 = {};
+    cs.forEach(function (k) { gr2[k.c.id] = k; });
+    state.links.forEach(function (l) {
+      const A = gr2[l.a], B = gr2[l.b];
+      if (!A || !B) return;
+      const x1l = A.c.x + A.w / 2, y1l = A.c.y + A.h / 2, x2l = B.c.x + B.w / 2, y2l = B.c.y + B.h / 2;
+      const dx = x2l - x1l, dy = y2l - y1l, dist = Math.hypot(dx, dy) || 1;
+      const nx = -dy / dist, ny = dx / dist;
+      const r = rng(l.seed), k = Math.min(36, dist * 0.12);
+      const ctrl = function () { const o = (r() - 0.5) * 2 * k; return ((x1l + x2l) / 2 + nx * o).toFixed(1) + ',' + ((y1l + y2l) / 2 + ny * o).toFixed(1); };
+      const von = x1l.toFixed(1) + ',' + y1l.toFixed(1), nach = x2l.toFixed(1) + ',' + y2l.toFixed(1);
+      const d1 = 'M' + von + ' Q' + ctrl() + ' ' + nach, d2 = 'M' + von + ' Q' + ctrl() + ' ' + nach;
+      s += '<path d="' + d1 + '" fill="none" stroke="' + TINTE + '" stroke-width="2" stroke-linecap="round"/>' +
+        '<path d="' + d2 + '" fill="none" stroke="' + TINTE + '" stroke-width="1" stroke-opacity="0.5" stroke-linecap="round"/>\n';
+    });
+    cs.forEach(function (k) {
+      const c = k.c, fs = 15, lh = fs * 1.3;
+      const max = Math.max(1, Math.floor((k.w - 32) / (fs * 0.6)));
+      const zl = umbrechen(c.text, max);
+      s += '<g transform="translate(' + c.x + ',' + c.y + ')">' + roughMarkup(k.w, k.h, { seed: c.seed, fill: c.color }, false);
+      const top = (k.h - zl.length * lh) / 2;
+      zl.forEach(function (z, i) {
+        s += '<text x="' + (k.w / 2).toFixed(1) + '" y="' + (top + lh * i + fs * 0.95).toFixed(1) + '" font-size="' + fs + '" text-anchor="middle" fill="' + TINTE + '">' + xmlEsc(z) + '</text>';
+      });
+      s += '</g>\n';
+    });
+    s += '</svg>\n';
+    const d = new Date();
+    const datum = d.getFullYear() + '-' + String(d.getMonth() + 1).padStart(2, '0') + '-' + String(d.getDate()).padStart(2, '0');
+    const name = 'medien-board-' + (Rm.aktiv ? Rm.code : 'lokal') + '-' + datum + '.svg';
+    try {
+      const blob = new Blob([s], { type: 'image/svg+xml;charset=utf-8' });
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url; a.download = name;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      setTimeout(function () { URL.revokeObjectURL(url); }, 4000);
+      leisteNotiz('Gesichert als ' + name, 6000);
+    } catch (e) {
+      leisteNotiz('Sichern nicht möglich: ' + fehlerText(e), 6000);
+    }
+  }
+
+  /* ================= Ratespiel ================= */
+  const SPIEL_KEY = 'medien-spiel-v1';
+  const MODI = [
+    { id: 'erklaeren', name: 'Erklären' },
+    { id: 'zeichnen',  name: 'Zeichnen' },
+    { id: 'pantomime', name: 'Pantomime' }
+  ];
+  const ZEITEN = [5, 10, 15, 20, 25, 30];                       // Sekunden pro Runde (maximal 30)
+  const VERSUCHE = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, null];       // null = unbegrenzt
+  const ROT = '#d98a7b', GRUEN = '#aac37d';
+  const MALFARBEN = ['#4a3d2f', '#a8613a', '#d4a21f', '#6f8a4f', '#4f7a9b', '#b65c6b'];
+  const STRICHE = [{ name: 'dünn', w: 3 }, { name: 'mittel', w: 8 }, { name: 'dick', w: 16 }];
+  const klemme = (v, a, b) => Math.max(a, Math.min(b, v));
+
+  // Einstellungen je Spielmodus
+  let einst = {
+    erklaeren: { an: true,  runden: 3, zeit: 30, versuche: 3 },
+    zeichnen:  { an: false, runden: 3, zeit: 30, versuche: 3 },
+    pantomime: { an: false, runden: 3, zeit: 30, versuche: 3 }
+  };
+  try {
+    const raw = localStorage.getItem(SPIEL_KEY);
+    if (raw) {
+      const s = JSON.parse(raw);
+      MODI.forEach(function (m) {
+        const v = s && s[m.id];
+        if (v && typeof v === 'object') {
+          einst[m.id] = {
+            an: !!v.an,
+            runden: klemme(Math.round(+v.runden) || 3, 1, 7),
+            zeit: ZEITEN.indexOf(+v.zeit) >= 0 ? +v.zeit : 30,
+            versuche: VERSUCHE.indexOf(v.versuche) >= 0 ? v.versuche : 3
+          };
+        }
+      });
+    }
+  } catch (e) { /* Standardwerte */ }
+  function speichereEinst() {
+    try { localStorage.setItem(SPIEL_KEY, JSON.stringify(einst)); } catch (e) { /* ignorieren */ }
+  }
+
+  const seiten = {
+    canvas: $('seiteCanvas'), regeln: $('seiteRegeln'), modi: $('seiteModi'),
+    runde: $('seiteRunde'), ende: $('seiteEnde'), raum: $('seiteRaum'), login: $('seiteLogin')
+  };
+  let seite = 'canvas';
+  let stageScroll = { x: 0, y: 0 };
+
+  function zeigeSeite(name) {
+    if (seite === 'canvas' && name !== 'canvas') {
+      stageScroll = { x: stage.scrollLeft, y: stage.scrollTop };
+      select(null);
+    }
+    if (seite === 'runde' && name !== 'runde') rundeStoppen();
+    seite = name;
+    Object.keys(seiten).forEach(function (k) { seiten[k].hidden = k !== name; });
+    if (name === 'canvas') {
+      fitBoard();
+      stage.scrollLeft = stageScroll.x;
+      stage.scrollTop = stageScroll.y;
+      renderLinks();
+    } else {
+      seiten[name].scrollTop = 0;
+    }
+    if (name === 'raum') raeumeAnzeigen();
+    if (name === 'modi') zeigeModiStatus();
+    if (name === 'canvas') zeigeLeiste();
+    window.scrollTo(0, 0);
+  }
+
+  function leeren(el) {
+    Array.prototype.forEach.call(el.children, function (c) { if (ro) ro.unobserve(c); });
+    el.innerHTML = '';
+  }
+  function mischen(a) {
+    for (let i = a.length - 1; i > 0; i--) {
+      const j = Math.floor(Math.random() * (i + 1));
+      const t = a[i]; a[i] = a[j]; a[j] = t;
+    }
+    return a;
+  }
+
+  /* ---------- Spielmodi wählen ---------- */
+  const modiEl = $('modi'), modiHinweis = $('modiHinweis');
+  const modusUi = {};
+
+  function reglerKnopf(text, label) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.textContent = text;
+    b.setAttribute('aria-label', label);
+    return b;
+  }
+
+  function schritt(modus, feld, richtung) {
+    const s = einst[modus];
+    if (feld === 'runden') s.runden = klemme(s.runden + richtung, 1, 7);
+    if (feld === 'zeit') s.zeit = ZEITEN[klemme(ZEITEN.indexOf(s.zeit) + richtung, 0, ZEITEN.length - 1)];
+    if (feld === 'versuche') s.versuche = VERSUCHE[klemme(VERSUCHE.indexOf(s.versuche) + richtung, 0, VERSUCHE.length - 1)];
+    speichereEinst();
+    zeigeModi();
+  }
+
+  function baueModi() {
+    MODI.forEach(function (m) {
+      const col = document.createElement('div');
+      col.className = 'modus';
+      const kopf = document.createElement('button');
+      kopf.type = 'button';
+      kopf.className = 'feld modusKopf';
+      kopf.textContent = m.name;
+      col.appendChild(kopf);
+      modiEl.appendChild(col);
+      registerRough(kopf, { seed: newSeed(), fill: NORMAL, sw: 2.1 });
+      kopf.addEventListener('click', function () {
+        einst[m.id].an = !einst[m.id].an;
+        modiHinweis.textContent = '';
+        speichereEinst();
+        zeigeModi();
+      });
+
+      const ui = { col: col, kopf: kopf, wert: {}, minus: {}, plus: {} };
+      [['runden', 'Runden'], ['zeit', 'Zeit'], ['versuche', 'Versuche']].forEach(function (r) {
+        const box = document.createElement('div');
+        box.className = 'regler';
+        const l = document.createElement('div');
+        l.className = 'rlbl';
+        l.textContent = r[1];
+        const w = document.createElement('div');
+        w.className = 'wert';
+        const pm = document.createElement('div');
+        pm.className = 'pm';
+        const minus = reglerKnopf('−', r[1] + ' verringern');
+        const plus = reglerKnopf('+', r[1] + ' erhöhen');
+        pm.append(minus, plus);
+        box.append(l, w, pm);
+        col.appendChild(box);
+        registerRough(box, { seed: newSeed(), fill: '#f6eedb', sw: 1.9 });
+        registerRough(minus, { seed: newSeed(), fill: NORMAL, sw: 1.8 });
+        registerRough(plus, { seed: newSeed(), fill: NORMAL, sw: 1.8 });
+        minus.addEventListener('click', function () { schritt(m.id, r[0], -1); });
+        plus.addEventListener('click', function () { schritt(m.id, r[0], 1); });
+        ui.wert[r[0]] = w; ui.minus[r[0]] = minus; ui.plus[r[0]] = plus;
+      });
+      modusUi[m.id] = ui;
+    });
+    zeigeModi();
+  }
+
+  function zeigeModi() {
+    MODI.forEach(function (m) {
+      const s = einst[m.id], ui = modusUi[m.id];
+      ui.col.classList.toggle('an', s.an);
+      ui.kopf.setAttribute('aria-pressed', String(s.an));
+      ui.kopf._rough.fill = s.an ? AKTIV : NORMAL;
+      drawRough(ui.kopf);
+      ui.wert.runden.textContent = s.runden;
+      ui.wert.zeit.textContent = s.zeit + ' s';
+      ui.wert.versuche.textContent = s.versuche === null ? 'unbegrenzt' : s.versuche;
+      ui.wert.versuche.classList.toggle('klein', s.versuche === null);
+      ui.minus.runden.disabled = s.runden <= 1;
+      ui.plus.runden.disabled = s.runden >= 7;
+      ui.minus.zeit.disabled = s.zeit <= ZEITEN[0];
+      ui.plus.zeit.disabled = s.zeit >= ZEITEN[ZEITEN.length - 1];
+      ui.minus.versuche.disabled = s.versuche === 1;
+      ui.plus.versuche.disabled = s.versuche === null;
+    });
+  }
+
+  /* ---------- Anmeldung, Räume und Verbindung (Supabase) ---------- */
+  // Spielmodus (gilt nur während eines Spiels): 'lokal' = ein Gerät für beide, 'online' = zu zweit im Raum
+  const Sp = { modus: 'lokal', rolle: 'host', partnerSid: '' };
+  const CODE_ZEICHEN = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const loginForm = $('loginForm'), loginLaden = $('loginLaden'), loginStatus = $('loginStatus'), loginHinweis = $('loginHinweis');
+  const raumStatusEl = $('raumStatus'), raumListeEl = $('raumListe'), codeEin = $('codeEin');
+  const modiStatus = $('modiStatus'), seiteRundeEl = $('seiteRunde');
+  const raumInfoEl = $('raumInfo'), btnEinladen = $('btnEinladen'), btnRaeume = $('btnRaeume');
+
+  function istHost() { return Sp.modus === 'lokal' || Sp.rolle === 'host'; }
+  // Wer hält in Runde i den Begriff? Online abwechselnd: Runde 1 der, der gestartet hat, Runde 2 der andere, ...
+  function halte(i) { return Sp.modus === 'lokal' || ((Sp.rolle === 'host') === (i % 2 === 0)); }
+  function rateIch(i) { return Sp.modus === 'online' && !halte(i); }
+
+  function neuerCode() {
+    let c = '';
+    for (let k = 0; k < 6; k++) c += CODE_ZEICHEN.charAt(Math.floor(Math.random() * CODE_ZEICHEN.length));
+    return c;
+  }
+  function konfiguriert() {
+    return typeof window.supabase !== 'undefined' && window.supabase && typeof window.supabase.createClient === 'function' &&
+      typeof SUPABASE_URL === 'string' && /^https:\/\//.test(SUPABASE_URL) &&
+      typeof SUPABASE_KEY === 'string' && SUPABASE_KEY.length > 10 && SUPABASE_KEY.indexOf('DEIN') !== 0;
+  }
+  function db() {
+    if (!Rm.db && konfiguriert()) {
+      Rm.db = window.supabase.createClient(SUPABASE_URL, SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 40 } } });
+    }
+    return Rm.db;
+  }
+  function linkFuer(code) { return location.href.split('#')[0] + '#raum=' + code; }
+  const fehlerText = e => (e && e.message) ? e.message : String(e);
+
+  /* ----- Anzeige ----- */
+  function leisteNotiz(t, ms) {
+    Rm.notiz = t || '';
+    clearTimeout(Rm.notizTimer);
+    if (t && ms) Rm.notizTimer = setTimeout(function () { Rm.notiz = ''; zeigeLeiste(); }, ms);
+    zeigeLeiste();
+  }
+  function zeigeLeiste() {
+    let t;
+    if (Rm.aktiv) {
+      const namen = Rm.leute.map(function (l) { return l.sid === Rm.sid ? 'du' : l.name; });
+      t = 'Raum ' + Rm.code + ' · ' + (Rm.joined ? (namen.join(', ') || 'du') : 'getrennt');
+    } else {
+      t = konfiguriert() ? 'Lokal (nicht synchronisiert)' : 'Lokal';
+    }
+    if (Rm.notiz) t += ' · ' + Rm.notiz;
+    raumInfoEl.textContent = t;
+    btnEinladen.hidden = !Rm.aktiv;
+    btnRaeume.hidden = !konfiguriert();
+    const rt = Rm.user ? 'Räume' : 'Anmelden';
+    if (btnRaeume.textContent !== rt) { btnRaeume.textContent = rt; drawRough(btnRaeume); }
+  }
+  function raumNotiz(t) { raumStatusEl.textContent = t || ''; }
+
+  function andereImRaum() {
+    return Rm.aktiv ? Rm.leute.filter(function (l) { return l.sid !== Rm.sid; }) : [];
+  }
+  function zeigeModiStatus() {
+    const a = andereImRaum();
+    let t;
+    if (!Rm.aktiv) t = 'Ohne Raum · ein Gerät für beide';
+    else if (a.length === 0) t = 'Allein im Raum · ein Gerät für beide (oder warte, bis jemand beitritt)';
+    else if (a.length === 1) t = 'Zu zweit mit ' + a[0].name + ' · Raum ' + Rm.code;
+    else t = 'Zu viele Personen im Raum – zum gemeinsamen Spielen müssen genau zwei da sein.';
+    modiStatus.textContent = t;
+  }
+
+  /* ----- Anmelden ----- */
+  function loginMeldung(t) { loginStatus.textContent = t || ''; }
+  function zeigeLoginForm() {
+    loginLaden.hidden = true;
+    loginForm.hidden = false;
+    loginHinweis.textContent = Rm.auto ? 'Einladung zu Raum ' + Rm.auto + '. Melde dich an, um beizutreten.' : '';
+  }
+
+  async function sitzungPruefen() {
+    try {
+      const r = await db().auth.getSession();
+      if (r && r.data && r.data.session && r.data.session.user) { nachLogin(r.data.session.user); return; }
+    } catch (e) { /* weiter zum Login */ }
+    zeigeLoginForm();
+  }
+
+  async function anmelden() {
+    const mail = $('loginMail').value.trim(), pw = $('loginPw').value;
+    if (!mail || !pw) { loginMeldung('Bitte E-Mail und Passwort eingeben.'); return; }
+    loginMeldung('Melde an …');
+    try {
+      const r = await db().auth.signInWithPassword({ email: mail, password: pw });
+      if (r.error || !r.data || !r.data.user) { loginMeldung('Anmeldung fehlgeschlagen. Prüfe E-Mail und Passwort.'); return; }
+      $('loginPw').value = '';
+      loginMeldung('');
+      nachLogin(r.data.user);
+    } catch (e) {
+      loginMeldung('Anmeldung nicht möglich: ' + fehlerText(e));
+    }
+  }
+
+  function nachLogin(user) {
+    Rm.user = user;
+    Rm.name = String(user.email || 'Gast').split('@')[0].slice(0, 20);
+    if (Rm.auto) {
+      const c = Rm.auto;
+      Rm.auto = '';
+      zeigeSeite('raum');
+      beitreten(c);
+    } else {
+      zeigeSeite('raum');
+    }
+    zeigeLeiste();
+  }
+
+  async function abmelden() {
+    zuLokal();
+    try { await db().auth.signOut(); } catch (e) { /* egal */ }
+    Rm.user = null;
+    $('loginMail').value = ''; $('loginPw').value = '';
+    zeigeSeite('login');
+    zeigeLoginForm();
+    zeigeLeiste();
+  }
+
+  /* ----- Räume ----- */
+  function raeumeAnzeigen() {
+    $('angemeldet').textContent = Rm.user ? 'Angemeldet als ' + (Rm.user.email || Rm.name) : '';
+    raumNotiz('');
+    ladeRaeume();
+  }
+
+  async function ladeRaeume() {
+    leeren(raumListeEl);
+    $('listeTitel').hidden = true;
+    if (!Rm.user || !db()) return;
+    try {
+      const r = await db().from('board_members').select('code').order('joined_at', { ascending: false });
+      if (r.error) { raumNotiz('Räume konnten nicht geladen werden: ' + r.error.message + ' (Wurde das SQL-Skript ausgeführt?)'); return; }
+      const liste = r.data || [];
+      $('listeTitel').hidden = !liste.length;
+      liste.forEach(function (row) {
+        const b = document.createElement('button');
+        b.type = 'button';
+        b.className = 'feld';
+        b.textContent = 'Raum ' + row.code;
+        raumListeEl.appendChild(b);
+        registerRough(b, { seed: newSeed(), fill: NORMAL, sw: 2 });
+        b.addEventListener('click', function () { beitreten(row.code); });
+      });
+    } catch (e) { raumNotiz('Räume konnten nicht geladen werden: ' + fehlerText(e)); }
+  }
+
+  async function raumErstellen() {
+    raumNotiz('Erstelle Raum …');
+    try {
+      for (let v = 0; v < 5; v++) {
+        const c = neuerCode();
+        const r = await db().rpc('raum_erstellen', { c: c });
+        if (!r.error) { await betreten(c, true); return; }
+        if (r.error.code !== '23505') { raumNotiz('Raum konnte nicht erstellt werden: ' + r.error.message + ' (Wurde das SQL-Skript ausgeführt?)'); return; }
+      }
+      raumNotiz('Raum konnte nicht erstellt werden. Bitte noch einmal versuchen.');
+    } catch (e) { raumNotiz('Raum konnte nicht erstellt werden: ' + fehlerText(e)); }
+  }
+
+  async function beitreten(code) {
+    const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (c.length < 5 || c.length > 8) { raumNotiz('Bitte einen gültigen Code eingeben.'); return; }
+    raumNotiz('Trete bei …');
+    try {
+      const r = await db().rpc('raum_beitreten', { c: c });
+      if (r.error) { raumNotiz('Beitritt nicht möglich: ' + r.error.message); return; }
+      if (r.data !== true) { raumNotiz('Diesen Raum gibt es nicht. Prüfe den Code.'); return; }
+      await betreten(c, false);
+    } catch (e) { raumNotiz('Beitritt nicht möglich: ' + fehlerText(e)); }
+  }
+
+  function kanalOeffnen(code) {
+    return new Promise(function (resolve) {
+      const ch = db().channel('medien-raum-' + code, { config: { private: true, broadcast: { self: false }, presence: { key: Rm.sid } } });
+      Rm.ch = ch;
+      ch.on('broadcast', { event: 'm' }, function (msg) { if (Rm.ch === ch && msg && msg.payload) empfange(msg.payload); });
+      ch.on('presence', { event: 'sync' }, function () { if (Rm.ch === ch) presenceSync(); });
+      let fertig = false;
+      const ende = function (ok) { if (!fertig) { fertig = true; clearTimeout(zeit); resolve(ok); } };
+      const zeit = setTimeout(function () { ende(false); }, 8000);
+      ch.subscribe(function (status) {
+        if (Rm.ch !== ch) return;
+        if (status === 'SUBSCRIBED') {
+          Rm.joined = true;
+          try {
+            const r = ch.track({ sid: Rm.sid, name: Rm.name, t: Date.now() });
+            if (r && r.catch) r.catch(function () {});
+          } catch (e) { /* egal */ }
+          zeigeLeiste();
+          ende(true);
+        } else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT') {
+          Rm.joined = false; zeigeLeiste(); ende(false);
+        } else if (status === 'CLOSED') {
+          Rm.joined = false; zeigeLeiste(); ende(false);
+        }
+      });
+    });
+  }
+
+  async function betreten(code, neu) {
+    await flushSync();
+    kanalSchliessen();
+    Rm.code = code;
+    raumNotiz('Öffne Raum …');
+    const ok = await kanalOeffnen(code);
+    if (!ok) {
+      kanalSchliessen();
+      Rm.code = '';
+      raumNotiz('Verbindung zum Raum fehlgeschlagen. Prüfe die Realtime-Einstellungen und die Richtlinien aus dem SQL-Skript.');
+      return;
+    }
+    let r;
+    try { r = await db().from('board_items').select('id,kind,data').eq('code', code).limit(5000); }
+    catch (e) { r = { error: e }; }
+    if (r.error) {
+      kanalSchliessen();
+      Rm.code = '';
+      raumNotiz('Laden fehlgeschlagen: ' + fehlerText(r.error));
+      return;
+    }
+    Sync.snap = new Map();
+    const lokalUebernehmen = neu && Rm.stateLokal && (state.cards.length || state.areas.length);
+    if (lokalUebernehmen) {
+      Rm.aktiv = true; Rm.stateLokal = false;
+      await flushSync();   // lädt alles Lokale in den neuen Raum
+      leisteNotiz('Lokale Daten wurden in den Raum übernommen.', 5000);
+    } else {
+      const s = { cards: [], areas: [], links: [] };
+      (r.data || []).forEach(function (row) {
+        const o = Object.assign({ id: row.id }, row.data || {});
+        const arr = row.kind === 'card' ? s.cards : row.kind === 'area' ? s.areas : row.kind === 'link' ? s.links : null;
+        if (!arr) return;
+        arr.push(o);
+        Sync.snap.set(row.id, normJson(row.kind, o));
+      });
+      Rm.aktiv = true; Rm.stateLokal = false;
+      setzeZustand(s);
+    }
+    raumNotiz('');
+    zeigeSeite('canvas');
+    presenceSync();
+    zeigeLeiste();
+  }
+
+  function kanalSchliessen() {
+    clearTimeout(Rm.weg); Rm.weg = null;
+    const ch = Rm.ch;
+    Rm.ch = null; Rm.joined = false; Rm.leute = [];
+    if (ch && Rm.db) { try { Rm.db.removeChannel(ch); } catch (e) { /* egal */ } }
+  }
+
+  // Raum verlassen und wieder mit den lokalen Daten arbeiten
+  function zuLokal() {
+    kanalSchliessen();
+    Rm.aktiv = false; Rm.code = '';
+    Sync.snap = new Map();
+    Sp.modus = 'lokal';
+    ladeLokal();
+    zeigeLeiste();
+  }
+
+  function presenceSync() {
+    if (!Rm.ch) return;
+    const st = Rm.ch.presenceState();
+    const gesehen = {}, liste = [];
+    Object.keys(st).forEach(function (k) {
+      (st[k] || []).forEach(function (m) {
+        const sid = m.sid || k;
+        if (gesehen[sid]) return;
+        gesehen[sid] = true;
+        liste.push({ sid: sid, name: String(m.name || '?'), t: +m.t || 0 });
+      });
+    });
+    liste.sort(function (a, b) { return a.t - b.t || (a.sid < b.sid ? -1 : 1); });
+    Rm.leute = liste;
+    zeigeLeiste();
+    if (seite === 'modi') zeigeModiStatus();
+    // Spielpartner weg?
+    if (Sp.modus === 'online' && (seite === 'runde' || seite === 'ende')) {
+      const da = liste.some(function (l) { return l.sid === Sp.partnerSid; });
+      if (da) { clearTimeout(Rm.weg); Rm.weg = null; }
+      else if (!Rm.weg) Rm.weg = setTimeout(partnerWeg, 5000);
+    }
+  }
+
+  function partnerWeg() {
+    Rm.weg = null;
+    if (Sp.modus !== 'online' || !(seite === 'runde' || seite === 'ende')) return;
+    if (Rm.leute.some(function (l) { return l.sid === Sp.partnerSid; })) return;
+    rundeStoppen();
+    Sp.modus = 'lokal';
+    zeigeSeite('canvas');
+    leisteNotiz('Die andere Person hat das Spiel verlassen – Spiel beendet.', 8000);
+  }
+
+  /* ----- Nachrichten ----- */
+  // Allgemein an alle im Raum (Canvas-Änderungen)
+  function sendeRaum(t, o) {
+    if (!Rm.ch || !Rm.joined) return;
+    const p = o || {};
+    p.t = t;
+    p.f = Rm.sid;
+    try {
+      const r = Rm.ch.send({ type: 'broadcast', event: 'm', payload: p });
+      if (r && r.catch) r.catch(function () {});
+    } catch (e) { /* egal */ }
+  }
+  // Spielnachrichten: nur wenn zu zweit gespielt wird
+  function sende(t, o) {
+    if (Sp.modus !== 'online') return;
+    sendeRaum(t, o);
+  }
+
+  const SPIELTYPEN = { start: 1, runde: 1, dn: 1, dnW: 1, rEnde: 1, richtig: 1, weiter: 1, ende: 1, abbruch: 1, s: 1 };
+
+  function empfange(m) {
+    if (SPIELTYPEN[m.t]) {
+      if (m.t === 'start') { if (m.g !== Rm.sid || seite === 'runde') return; }
+      else if (Sp.modus !== 'online' || m.f !== Sp.partnerSid) return;
+    }
+    switch (m.t) {
+      case 'b': anwenden(m.u || [], m.d || []); break;   // Canvas-Änderung
+      case 'start': { // Gast: Spiel beginnt
+        Sp.modus = 'online'; Sp.rolle = 'gast'; Sp.partnerSid = m.f;
+        Rm.notiz = '';
+        rundeStoppen();
+        G.runden = Array.isArray(m.plan) ? m.plan : [];
+        G.i = 0; G.ergebnis = [];
+        zeigeSeite('runde');
+        vorlaufEl.hidden = false;
+        vlInfo.textContent = 'Gleich geht’s los …';
+        vlBegriff.hidden = true; vlFrage.hidden = true; vlZahl.textContent = '';
+        break;
+      }
+      case 'runde': { // Gast: nächste Runde
+        if (Sp.rolle !== 'gast') return;
+        const R = G.runden[m.i];
+        if (!R) return;
+        G.i = m.i;
+        R.begriff = m.b || null;
+        beginneRunde();
+        break;
+      }
+      case 'dn': if (m.i === G.i) markiere(m.k); break;
+      case 'dnW': if (istHost() && m.i === G.i) verbuche(m.k); break;
+      case 'rEnde':
+        if (Sp.rolle !== 'gast' || m.i !== G.i) return;
+        zeigeRundeEnde(m.g, m.b);
+        break;
+      case 'richtig': if (istHost() && m.i === G.i && G.laeuft) richtigHost(); break;
+      case 'weiter': if (istHost() && m.i === G.i && !G.laeuft && G.wartet) naechste(); break;
+      case 'ende':
+        if (Sp.rolle !== 'gast') return;
+        rundeStoppen();
+        G.ergebnis = Array.isArray(m.e) ? m.e : [];
+        ende();
+        break;
+      case 'abbruch': beenden(false, 'Die andere Person hat das Spiel beendet.'); break;
+      case 's': strichEmpfangen(m); break;
+    }
+  }
+
+  /* ---------- Spielablauf ---------- */
+  const G = { runden: [], i: 0, ergebnis: [], genutzt: 0, benutzt: {}, wartet: false, laeuft: false, endAt: 0, timer: null, vorlauf: null };
+  const rundeInfo = $('rundeInfo'), begriffEl = $('begriff'), rundeMeldung = $('rundeMeldung');
+  const timerGross = $('timerGross'), timerKlein = $('timerKlein');
+  const mitteEl = $('mitte'), zeichnenEl = $('zeichnen'), versucheEl = $('versuche');
+  const btnRichtig = $('btnRichtig'), btnWeiter = $('btnWeiter'), btnBeenden = $('btnBeenden');
+  const vorlaufEl = $('vorlauf'), vlInfo = $('vlInfo'), vlZahl = $('vlZahl');
+  const vlBegriff = $('vlBegriff'), vlFrage = $('vlFrage');
+
+  function zeitText(s) {
+    return String(Math.floor(s / 60)).padStart(2, '0') + ':' + String(s % 60).padStart(2, '0');
+  }
+  function zeitAnzeigen(s) {
+    timerGross.textContent = timerKlein.textContent = zeitText(s);
+    const knapp = G.laeuft && s <= 5;
+    timerGross.classList.toggle('knapp', knapp);
+    timerKlein.classList.toggle('knapp', knapp);
+  }
+
+  function starten() {
+    const andere = andereImRaum();
+    if (andere.length > 1) {
+      modiHinweis.textContent = 'Zum Spielen dürfen nur zwei Personen im Raum sein.';
+      return;
+    }
+    const aktiv = MODI.filter(function (m) { return einst[m.id].an; });
+    if (!aktiv.length) { modiHinweis.textContent = 'Wähle mindestens einen Spielmodus aus.'; return; }
+    const pool = begriffeListe();
+    const runden = [];
+    // feste Reihenfolge: Erklären, Zeichnen, Pantomime (nicht gewählte werden übersprungen)
+    aktiv.forEach(function (m) {
+      const s = einst[m.id];
+      for (let r = 1; r <= s.runden; r++) {
+        runden.push({ modus: m.id, name: m.name, nr: r, von: s.runden, zeit: s.zeit, versuche: s.versuche });
+      }
+    });
+    if (runden.length > pool.length) {
+      modiHinweis.textContent = 'Zu wenige Begriffe: ' + runden.length + ' Runden brauchen ' + runden.length + ' verschiedene Begriffe.';
+      return;
+    }
+    modiHinweis.textContent = '';
+    Sp.modus = andere.length === 1 ? 'online' : 'lokal';
+    Sp.rolle = 'host';
+    Sp.partnerSid = andere.length === 1 ? andere[0].sid : '';
+    // zufällig mischen: jeder Begriff kommt höchstens einmal vor
+    mischen(pool);
+    runden.forEach(function (r, k) { r.begriff = pool[k]; });
+    G.runden = runden;
+    G.i = 0;
+    G.ergebnis = [];
+    // Der Gast bekommt nur den Plan – die Begriffe kommen erst, wenn er in einer Runde dran ist.
+    sende('start', { g: Sp.partnerSid, plan: runden.map(function (r) {
+      return { modus: r.modus, name: r.name, nr: r.nr, von: r.von, zeit: r.zeit, versuche: r.versuche };
+    }) });
+    zeigeSeite('runde');
+    beginneRunde();
+  }
+
+  function rundeStoppen() {
+    clearInterval(G.timer); G.timer = null;
+    clearInterval(G.vorlauf); G.vorlauf = null;
+    G.laeuft = false;
+    vorlaufEl.hidden = true;
+    stift.down = false;
+    clearTimeout(Z.tm); Z.tm = null; Z.cur = null; Z.pend = [];
+    beendenZuruecksetzen();
+  }
+
+  function baueVersuche(R, klickbar) {
+    leeren(versucheEl);
+    if (R.versuche === null) { versucheEl.hidden = true; return; }
+    versucheEl.hidden = false;
+    for (let k = 0; k < R.versuche; k++) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'feld';
+      b.textContent = 'Daneben';
+      b.disabled = !klickbar;
+      versucheEl.appendChild(b);
+      registerRough(b, { seed: newSeed(), fill: NORMAL, sw: 2 });
+      b.addEventListener('click', function () { if (klickbar) druecke(k); });
+    }
+  }
+
+  // Rot färben (bei beiden Personen)
+  function markiere(k) {
+    const b = versucheEl.children[k];
+    if (!b) return;
+    G.benutzt[k] = true;
+    b.disabled = true;
+    b.classList.add('rot');
+    b._rough.fill = ROT;
+    drawRough(b);
+  }
+  // Rater:in drückt „Daneben“
+  function druecke(k) {
+    if (!G.laeuft || G.benutzt[k]) return;
+    if (istHost()) verbuche(k);
+    else { markiere(k); sende('dnW', { i: G.i, k: k }); }
+  }
+  // nur der Gastgeber zählt die Versuche
+  function verbuche(k) {
+    if (!G.laeuft || G.benutzt[k]) return;
+    const R = G.runden[G.i];
+    markiere(k);
+    G.genutzt++;
+    sende('dn', { i: G.i, k: k });
+    if (G.genutzt >= R.versuche) rundeEnde('versuche');
+  }
+
+  function beginneRunde() {
+    rundeStoppen();
+    const R = G.runden[G.i];
+    const i = G.i;
+    const haelt = halte(i), rater = rateIch(i);
+    G.genutzt = 0; G.benutzt = {}; G.wartet = false;
+    seiteRundeEl.classList.toggle('ratend', rater);
+    const info = R.name + ' · Runde ' + R.nr + ' von ' + R.von;
+    rundeInfo.textContent = info;
+    begriffEl.textContent = haelt ? (R.begriff || '') : '';
+    rundeMeldung.textContent = '';
+    const zeichnet = R.modus === 'zeichnen';
+    zeichnenEl.hidden = !zeichnet;
+    mitteEl.hidden = zeichnet;
+    timerKlein.hidden = !zeichnet;
+    zeitAnzeigen(R.zeit);
+    baueVersuche(R, Sp.modus === 'lokal' || rater);
+    btnRichtig.hidden = false; btnRichtig.disabled = false;
+    btnWeiter.hidden = true; btnWeiter.disabled = false;
+
+    // Vorlauf: 3 – 2 – 1. Der Begriff ist dabei schon sichtbar (nur für die Person, die ihn hat).
+    vlInfo.textContent = info;
+    vlBegriff.textContent = haelt ? R.begriff : '';
+    vlBegriff.hidden = !haelt;
+    vlFrage.hidden = haelt;
+    vorlaufEl.hidden = false;
+    if (zeichnet) { fitZeichnung(); leereZeichnung(); }
+    if (Sp.modus === 'online' && Sp.rolle === 'host') {
+      sende('runde', { i: i, b: haelt ? undefined : R.begriff });
+    }
+    let n = 3;
+    function zeige() {
+      vlZahl.textContent = n;
+      vlZahl.classList.remove('pop');
+      void vlZahl.offsetWidth;
+      vlZahl.classList.add('pop');
+    }
+    zeige();
+    G.vorlauf = setInterval(function () {
+      n--;
+      if (n > 0) { zeige(); return; }
+      clearInterval(G.vorlauf); G.vorlauf = null;
+      vorlaufEl.hidden = true;
+      startZeit(R);
+    }, 1000);
+  }
+
+  function startZeit(R) {
+    G.laeuft = true;
+    G.endAt = performance.now() + R.zeit * 1000;
+    G.timer = setInterval(tick, 100);
+    tick();
+  }
+
+  function tick() {
+    const rest = Math.max(0, Math.ceil((G.endAt - performance.now()) / 1000));
+    zeitAnzeigen(rest);
+    // Nur der Gastgeber (bzw. das einzelne Gerät) entscheidet, wann die Zeit um ist.
+    if (rest <= 0 && istHost()) rundeEnde('zeit');
+  }
+
+  // Runde ohne Treffer beenden (Gastgeber entscheidet, der Gast bekommt die Meldung)
+  function rundeEnde(grund) {
+    if (!G.laeuft) return;
+    const R = G.runden[G.i];
+    G.ergebnis.push({ modus: R.name, begriff: R.begriff, ok: false });
+    sende('rEnde', { i: G.i, g: grund, b: R.begriff });
+    zeigeRundeEnde(grund, R.begriff);
+  }
+
+  function zeigeRundeEnde(grund, begriff) {
+    clearInterval(G.timer); G.timer = null;
+    clearInterval(G.vorlauf); G.vorlauf = null;
+    vorlaufEl.hidden = true;
+    strichSenden();
+    G.laeuft = false;
+    G.wartet = true;
+    stift.down = false;
+    Z.cur = null;
+    if (begriff && G.runden[G.i]) G.runden[G.i].begriff = begriff;
+    rundeMeldung.textContent = (grund === 'zeit' ? 'Zeit abgelaufen.' : 'Keine Versuche mehr.') +
+      (rateIch(G.i) && begriff ? ' Gesucht war: ' + begriff : '');
+    Array.prototype.forEach.call(versucheEl.children, function (b) { b.disabled = true; });
+    btnRichtig.hidden = true;
+    btnWeiter.hidden = false;
+    btnWeiter.disabled = false;
+    btnWeiter.textContent = (G.i + 1 >= G.runden.length) ? 'Ergebnis' : 'Weiter';
+  }
+
+  function richtig() {
+    if (!G.laeuft || !halte(G.i)) return;
+    if (istHost()) richtigHost();
+    else { btnRichtig.disabled = true; sende('richtig', { i: G.i }); }
+  }
+  function richtigHost() {
+    const R = G.runden[G.i];
+    clearInterval(G.timer); G.timer = null;
+    strichSenden();
+    G.laeuft = false;
+    G.ergebnis.push({ modus: R.name, begriff: R.begriff, ok: true });
+    naechste();
+  }
+
+  function weiterKlick() {
+    if (istHost()) naechste();
+    else { btnWeiter.disabled = true; sende('weiter', { i: G.i }); }
+  }
+
+  // nur Gastgeber / Einzelgerät
+  function naechste() {
+    G.wartet = false;
+    G.i++;
+    if (G.i >= G.runden.length) {
+      sende('ende', { e: G.ergebnis });
+      ende();
+    } else {
+      beginneRunde();
+    }
+  }
+
+  function ende() {
+    zeigeSeite('ende');
+    const ok = G.ergebnis.filter(function (e) { return e.ok; }).length;
+    $('endeSumme').textContent = 'Erraten: ' + ok + ' von ' + G.ergebnis.length;
+    const liste = $('endeListe');
+    liste.innerHTML = '';
+    G.ergebnis.forEach(function (e) {
+      const li = document.createElement('li');
+      li.className = e.ok ? 'ok' : 'nein';
+      li.textContent = (e.ok ? '✓ ' : '✗ ') + e.modus + ' · ' + e.begriff;
+      liste.appendChild(li);
+    });
+  }
+
+  // Spiel abbrechen (bei beiden Personen)
+  function beenden(sendeAbbruch, text) {
+    if (sendeAbbruch) sende('abbruch');
+    rundeStoppen();
+    if (Sp.modus === 'online') {
+      if (Sp.rolle === 'host') {
+        zeigeSeite('modi');
+        modiHinweis.textContent = text || '';
+      } else {
+        zeigeSeite('canvas');
+        leisteNotiz(text || '', 8000);
+      }
+    } else {
+      zeigeSeite('modi');
+    }
+  }
+
+  // „Beenden“ braucht zwei Tipper (kein Bestätigungsfenster, das Vorschauen oft blockieren)
+  let beendenBereit = false, beendenTimer = null;
+  function beendenZuruecksetzen() {
+    clearTimeout(beendenTimer);
+    beendenBereit = false;
+    btnBeenden.textContent = 'Beenden';
+  }
+  btnBeenden.addEventListener('click', function () {
+    if (!beendenBereit) {
+      beendenBereit = true;
+      btnBeenden.textContent = 'Wirklich beenden?';
+      beendenTimer = setTimeout(beendenZuruecksetzen, 3000);
+    } else {
+      beenden(true, Sp.modus === 'online' ? 'Du hast das Spiel beendet.' : '');
+    }
+  });
+
+  /* ---------- Zeichnen ---------- */
+  // Das Zeichenblatt hat auf jedem Gerät dieselben logischen Maße (BW x BH) und wird nur skaliert,
+  // damit beide Personen genau dasselbe Bild sehen.
+  const BW = 500, BH = 350;
+  const zc = $('zeichenCanvas');
+  const zctx = zc.getContext('2d');
+  const blatt = $('blatt');
+  const stift = { werk: 'stift', breite: STRICHE[1].w, farbe: MALFARBEN[0], down: false };
+  const wz = { striche: [], farben: [], radierer: null };
+  const Z = { log: [], cur: null, rcur: null, pend: [], pendSt: null, neu: false, tm: null, s: 1, ox: 0, oy: 0 };
+
+  function geometrie() {
+    const w = zc.clientWidth, h = zc.clientHeight;
+    Z.s = Math.min(w / BW, h / BH) || 1;
+    Z.ox = (w - BW * Z.s) / 2;
+    Z.oy = (h - BH * Z.s) / 2;
+    blatt.style.left = Z.ox + 'px';
+    blatt.style.top = Z.oy + 'px';
+    blatt.style.width = (BW * Z.s) + 'px';
+    blatt.style.height = (BH * Z.s) + 'px';
+  }
+  function fitZeichnung() {
+    const dpr = window.devicePixelRatio || 1;
+    const w = zc.clientWidth, h = zc.clientHeight;
+    if (!w || !h) return;
+    const bw = Math.round(w * dpr), bh = Math.round(h * dpr);
+    if (zc.width !== bw || zc.height !== bh) { zc.width = bw; zc.height = bh; }
+    zctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    geometrie();
+    neuZeichnen();
+  }
+  function neuZeichnen() {
+    zctx.save();
+    zctx.setTransform(1, 0, 0, 1, 0, 0);
+    zctx.clearRect(0, 0, zc.width, zc.height);
+    zctx.restore();
+    Z.log.forEach(function (st) { for (let k = 0; k < st.p.length; k++) zeichnePunkt(st, k); });
+  }
+  function leereZeichnung() {
+    Z.log = []; Z.cur = null; Z.rcur = null; Z.pend = []; Z.pendSt = null; Z.neu = false;
+    clearTimeout(Z.tm); Z.tm = null;
+    neuZeichnen();
+  }
+  function zeichnePunkt(st, k) {
+    const b = st.p[k], a = k > 0 ? st.p[k - 1] : b;
+    zctx.globalCompositeOperation = st.e ? 'destination-out' : 'source-over';
+    zctx.strokeStyle = st.c;
+    zctx.lineWidth = (st.e ? st.w * 2.5 : st.w) * Z.s;
+    zctx.lineCap = 'round';
+    zctx.lineJoin = 'round';
+    zctx.beginPath();
+    zctx.moveTo(Z.ox + a.x * Z.s, Z.oy + a.y * Z.s);
+    zctx.lineTo(Z.ox + b.x * Z.s + 0.01, Z.oy + b.y * Z.s);
+    zctx.stroke();
+  }
+  function punkteAnfuegen(st, pts) {
+    pts.forEach(function (pt) { st.p.push(pt); zeichnePunkt(st, st.p.length - 1); });
+  }
+  function zPunkt(e) {
+    const r = zc.getBoundingClientRect();
+    const x = klemme((e.clientX - r.left - Z.ox) / Z.s, 0, BW);
+    const y = klemme((e.clientY - r.top - Z.oy) / Z.s, 0, BH);
+    return { x: Math.round(x * 10) / 10, y: Math.round(y * 10) / 10 };
+  }
+
+  // Striche gebündelt senden (ca. 16 Nachrichten pro Sekunde)
+  function planeSenden() {
+    if (Sp.modus !== 'online' || Z.tm) return;
+    Z.tm = setTimeout(strichSenden, 60);
+  }
+  function strichSenden() {
+    clearTimeout(Z.tm); Z.tm = null;
+    if (!Z.pend.length || !Z.pendSt) return;
+    const st = Z.pendSt, flat = [];
+    Z.pend.forEach(function (p) { flat.push(p.x, p.y); });
+    sende('s', { i: G.i, n: Z.neu ? 1 : 0, w: st.w, c: st.c, e: st.e ? 1 : 0, p: flat });
+    Z.neu = false;
+    Z.pend = [];
+  }
+  function strichEmpfangen(m) {
+    if (m.i !== G.i || !Array.isArray(m.p) || rateIch(G.i) === false) return;
+    if (m.n || !Z.rcur) {
+      Z.rcur = { w: +m.w || 8, c: String(m.c || '#4a3d2f'), e: !!m.e, p: [] };
+      Z.log.push(Z.rcur);
+    }
+    const pts = [];
+    for (let k = 0; k + 1 < m.p.length; k += 2) {
+      pts.push({ x: klemme(+m.p[k] || 0, 0, BW), y: klemme(+m.p[k + 1] || 0, 0, BH) });
+    }
+    punkteAnfuegen(Z.rcur, pts);
+  }
+
+  zc.addEventListener('pointerdown', function (e) {
+    if (!G.laeuft || !halte(G.i)) return;
+    e.preventDefault();
+    try { zc.setPointerCapture(e.pointerId); } catch (err) { /* egal */ }
+    stift.down = true;
+    strichSenden();
+    Z.cur = { w: stift.breite, c: stift.farbe, e: stift.werk === 'radierer', p: [] };
+    Z.log.push(Z.cur);
+    const p = zPunkt(e);
+    punkteAnfuegen(Z.cur, [p]);
+    Z.pendSt = Z.cur; Z.pend = [p]; Z.neu = true;
+    planeSenden();
+  });
+  zc.addEventListener('pointermove', function (e) {
+    if (!stift.down || !G.laeuft || !Z.cur) return;
+    const p = zPunkt(e);
+    punkteAnfuegen(Z.cur, [p]);
+    Z.pend.push(p);
+    planeSenden();
+  });
+  ['pointerup', 'pointercancel'].forEach(function (t) {
+    zc.addEventListener(t, function () {
+      stift.down = false;
+      strichSenden();
+      Z.cur = null;
+    });
+  });
+
+  function zeigeWerkzeuge() {
+    wz.striche.forEach(function (b, i) {
+      b.classList.toggle('sel', STRICHE[i].w === stift.breite);
+      drawRough(b);
+    });
+    wz.farben.forEach(function (b, i) {
+      b.classList.toggle('sel', stift.werk === 'stift' && MALFARBEN[i] === stift.farbe);
+      drawRough(b);
+    });
+    wz.radierer.classList.toggle('sel', stift.werk === 'radierer');
+    drawRough(wz.radierer);
+  }
+
+  function baueWerkzeuge() {
+    const box = $('werkzeuge');
+    const gruppe = function () { const g = document.createElement('div'); g.className = 'wzgruppe'; box.appendChild(g); return g; };
+    const knopf = function (g, cls, fill, label) {
+      const b = document.createElement('button');
+      b.type = 'button';
+      b.className = cls;
+      b.setAttribute('aria-label', label);
+      b.title = label;
+      g.appendChild(b);
+      registerRough(b, { seed: newSeed(), fill: fill, sw: 1.7 });
+      return b;
+    };
+    const g1 = gruppe();
+    STRICHE.forEach(function (s) {
+      const b = knopf(g1, 'wz', NORMAL, 'Strichstärke ' + s.name);
+      const pt = document.createElement('span');
+      pt.className = 'pt';
+      pt.style.width = pt.style.height = (s.w * 0.9 + 2) + 'px';
+      b.appendChild(pt);
+      b.addEventListener('click', function () { stift.breite = s.w; zeigeWerkzeuge(); });
+      wz.striche.push(b);
+    });
+    const g2 = gruppe();
+    MALFARBEN.forEach(function (c) {
+      const b = knopf(g2, 'wz', c, 'Farbe wählen');
+      b.addEventListener('click', function () { stift.farbe = c; stift.werk = 'stift'; zeigeWerkzeuge(); });
+      wz.farben.push(b);
+    });
+    const g3 = gruppe();
+    const r = knopf(g3, 'wz breit', NORMAL, 'Radierer');
+    r.textContent = 'Radierer';
+    r.addEventListener('click', function () { stift.werk = 'radierer'; zeigeWerkzeuge(); });
+    wz.radierer = r;
+    zeigeWerkzeuge();
+  }
+
+  /* ---------- Knöpfe der Spielseiten ---------- */
+  function initSpiel() {
+    // handgezeichnete Ränder
+    [['btnRatespiel', '#e3cfa6', 2.2], ['regelnBox', '#f6eedb', 2.2], ['btnGelesen', '#e3cfa6', 2.1],
+     ['btnRegelnZurueck', NORMAL, 2], ['btnModiZurueck', NORMAL, 2], ['btnStarten', '#e3cfa6', 2.1],
+     ['loginBox', '#f6eedb', 2.2], ['mailWrap', '#fffaf0'], ['pwWrap', '#fffaf0'], ['btnLogin', '#e3cfa6', 2.1], ['btnLoginLokal', NORMAL, 2.1],
+     ['raumBox', '#f6eedb', 2.2], ['btnRaeumeZurueck', NORMAL, 2], ['btnRaumNeu', '#e3cfa6', 2.1], ['codeWrap', '#fffaf0'],
+     ['btnBeitreten', '#e3cfa6', 2.1], ['btnLokal', NORMAL, 2.1], ['btnAbmelden', '#e2b9a2', 2.1],
+     ['btnEinladen', NORMAL, 1.9], ['btnRaeume', NORMAL, 1.9], ['btnSichern', NORMAL, 1.9], ['btnAlles', '#e2b9a2', 1.9],
+     ['btnBeenden', NORMAL, 2], ['begriffBox', '#f6eedb', 2.2], ['zeichenRahmen', '#f6eedb', 2.2], ['werkzeuge', '#f6eedb', 2],
+     ['btnRichtig', GRUEN, 2.2], ['btnWeiter', '#e3cfa6', 2.2],
+     ['endeBox', '#f6eedb', 2.2], ['btnNochmal', '#e3cfa6', 2.1], ['btnZumCanvas', NORMAL, 2.1]
+    ].forEach(function (r) { registerRough($(r[0]), { seed: newSeed(), fill: r[1], sw: r[2] }); });
+
+    baueModi();
+    baueWerkzeuge();
+
+    // Canvas-Leiste
+    btnAlles.addEventListener('click', alleEntfernen);
+    $('btnSichern').addEventListener('click', sichern);
+    btnRaeume.addEventListener('click', function () {
+      if (Rm.user) zeigeSeite('raum'); else { zeigeSeite('login'); zeigeLoginForm(); }
+    });
+    btnEinladen.addEventListener('click', function () {
+      const link = linkFuer(Rm.code);
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) {
+          navigator.clipboard.writeText(link).then(
+            function () { leisteNotiz('Einladungslink kopiert. Die Person braucht ein eigenes Konto.', 7000); },
+            function () { leisteNotiz('Link: ' + link, 20000); });
+          return;
+        }
+      } catch (e) { /* weiter */ }
+      leisteNotiz('Link: ' + link, 20000);
+    });
+
+    // Ratespiel
+    $('btnRatespiel').addEventListener('click', function () { zeigeSeite('regeln'); });
+    $('btnRegelnZurueck').addEventListener('click', function () { zeigeSeite('canvas'); });
+    $('btnGelesen').addEventListener('click', function () { zeigeSeite('modi'); });
+    $('btnModiZurueck').addEventListener('click', function () { modiHinweis.textContent = ''; zeigeSeite('regeln'); });
+    $('btnStarten').addEventListener('click', starten);
+    btnRichtig.addEventListener('click', richtig);
+    btnWeiter.addEventListener('click', weiterKlick);
+    $('btnNochmal').addEventListener('click', function () {
+      if (Sp.modus === 'online' && Sp.rolle === 'gast') zeigeSeite('canvas'); else zeigeSeite('modi');
+    });
+    $('btnZumCanvas').addEventListener('click', function () { zeigeSeite('canvas'); });
+
+    // Anmeldung und Räume
+    $('btnLogin').addEventListener('click', anmelden);
+    ['loginMail', 'loginPw'].forEach(function (id) {
+      $(id).addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); anmelden(); } });
+    });
+    $('btnLoginLokal').addEventListener('click', function () { Rm.auto = ''; zuLokal(); zeigeSeite('canvas'); });
+    $('btnRaeumeZurueck').addEventListener('click', function () { zeigeSeite('canvas'); });
+    $('btnLokal').addEventListener('click', function () { zuLokal(); zeigeSeite('canvas'); });
+    $('btnAbmelden').addEventListener('click', abmelden);
+    $('btnRaumNeu').addEventListener('click', raumErstellen);
+    $('btnBeitreten').addEventListener('click', function () { beitreten(codeEin.value); });
+    codeEin.addEventListener('keydown', function (e) { if (e.key === 'Enter') { e.preventDefault(); beitreten(codeEin.value); } });
+  }
+
+  /* ================= Start ================= */
+  // Farbfelder
+  const swatches = FARBEN.map(function (f, i) {
+    const b = document.createElement('button');
+    b.type = 'button';
+    b.className = 'swatch';
+    b.title = f.name;
+    b.setAttribute('aria-label', 'Farbe ' + f.name);
+    farben.appendChild(b);
+    registerRough(b, { seed: newSeed() + i, fill: f.c, sw: 1.6 });
+    b.addEventListener('click', function () { setColor(f.c); });
+    return b;
+  });
+
+  // Rahmen der festen Felder
+  registerRough($('banner'), { seed: newSeed(), fill: '#e8d6b0', sw: 2.2 });
+  registerRough($('rahmen'), { seed: newSeed(), fill: '#f6eedb', sw: 2.2 });
+  registerRough(farben, { seed: newSeed(), fill: '#f6eedb' });
+  registerRough(formMedium, { seed: newSeed(), fill: '#efe2c4', sw: 2.2 });
+  registerRough($('eingabe'), { seed: newSeed(), fill: '#fffaf0' });
+  registerRough($('btnHinzu'), { seed: newSeed(), fill: '#e3cfa6', sw: 2.1 });
+  registerRough(btnS, { seed: newSeed(), fill: NORMAL, sw: 2.1 });
+  registerRough(btnZ, { seed: newSeed(), fill: AKTIV, sw: 2.1 });
+  registerRough(btnB, { seed: newSeed(), fill: NORMAL, sw: 2.1 });
+  registerRough(btnE, { seed: newSeed(), fill: '#e2b9a2', sw: 2.1 });
+
+  initSpiel();
+
+  setzeZustand(state);
+  updateHints();
+  zeigeLeiste();
+
+  // Einladungslink (…#raum=ABC123) merken; nach der Anmeldung geht es direkt in den Raum
+  const hm = /#raum=([A-Za-z0-9]{5,8})/.exec(location.hash || '');
+  if (hm) Rm.auto = hm[1].toUpperCase();
+  // Mit eingetragenem Supabase beginnt die App mit der Anmeldung, sonst lokal auf dem Canvas
+  if (konfiguriert()) {
+    zeigeSeite('login');
+    loginForm.hidden = true;
+    loginLaden.hidden = false;
+    sitzungPruefen();
+  }
+})();
+</script>
+</body>
+</html>
