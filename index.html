@@ -1,0 +1,500 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Kalender</title>
+  <style>
+    * { box-sizing: border-box; }
+
+    body {
+      font-family: system-ui, sans-serif;
+      margin: 0;
+      padding: 16px;
+      background: #f4f5f7;
+      color: #222;
+    }
+
+    #kalender {
+      max-width: 700px;
+      margin: 0 auto;
+      background: #bbc984;
+      border-radius: 12px;
+      padding: 16px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    /* Kopfzeile mit Monatsname und Buttons */
+    .kopf {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+
+    .kopf h1 {
+      font-size: 1.3rem;
+      margin: 0;
+      flex: 1;
+      text-align: center;
+      text-transform: capitalize;
+    }
+
+    .kopf button {
+      border: none;
+      background: #ddb02a;
+      color: #fff;
+      border-radius: 8px;
+      padding: 8px 12px;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+
+    .kopf button:hover { background: #ddb02a; }
+
+    /* Raster mit 7 Spalten (Mo bis So) */
+    .raster {
+      display: grid;
+      grid-template-columns: repeat(7, 1fr);
+      gap: 4px;
+    }
+
+    .wochentag {
+      text-align: center;
+      font-weight: 600;
+      font-size: 0.85rem;
+      color: #666;
+      padding: 4px 0;
+    }
+
+    .tag {
+      min-height: 70px;
+      border: 1px solid #e3e5e8;
+      border-radius: 8px;
+      padding: 4px;
+      font-size: 0.9rem;
+      cursor: pointer;
+      overflow: hidden;
+    }
+
+    .tag:hover { background: #eef3ff; }
+
+    .tag.leer {
+      border: none;
+      cursor: default;
+      background: none;
+    }
+
+    .tag.heute {
+      border: 2px solid #ddb02a;
+      background: #eef3ff;
+      font-weight: 700;
+    }
+
+    .termin {
+      display: block;
+      margin-top: 2px;
+      padding: 1px 4px;
+      font-size: 0.7rem;
+      font-weight: 400;
+      background: #ddb02a;
+      color: #fff;
+      border-radius: 4px;
+      white-space: nowrap;
+      overflow: hidden;
+      text-overflow: ellipsis;
+    }
+
+    /* ---------- Login-Maske ---------- */
+    #login {
+      max-width: 360px;
+      margin: 40px auto;
+      background: #bbc984;
+      border-radius: 12px;
+      padding: 24px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+
+    #login h1 {
+      font-size: 1.3rem;
+      margin: 0 0 16px;
+      text-align: center;
+    }
+
+    #login label {
+      display: block;
+      font-size: 0.85rem;
+      font-weight: 600;
+      margin-bottom: 4px;
+    }
+
+    #login input {
+      width: 100%;
+      padding: 10px;
+      margin-bottom: 12px;
+      border: 1px solid #e3e5e8;
+      border-radius: 8px;
+      font-size: 1rem;
+    }
+
+    #login button {
+      width: 100%;
+      border: none;
+      background: #ddb02a;
+      color: #fff;
+      border-radius: 8px;
+      padding: 10px 12px;
+      font-size: 1rem;
+      cursor: pointer;
+    }
+
+    #login-fehler {
+      color: #a00;
+      font-size: 0.9rem;
+      margin: 0 0 12px;
+      min-height: 1.2em;
+    }
+
+    /* Leiste mit Benutzername und Abmelden-Button */
+    .benutzerleiste {
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      font-size: 0.85rem;
+      margin-bottom: 12px;
+      gap: 8px;
+    }
+
+    .benutzerleiste button {
+      border: none;
+      background: #ddb02a;
+      color: #fff;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.85rem;
+      cursor: pointer;
+    }
+
+    .benutzerleiste .rechts { display: flex; align-items: center; gap: 8px; }
+
+    .navlink {
+      background: #ddb02a;
+      color: #fff;
+      border-radius: 8px;
+      padding: 6px 10px;
+      font-size: 0.85rem;
+      text-decoration: none;
+    }
+
+    .loginlink { text-align: center; margin: 12px 0 0; font-size: 0.9rem; }
+
+    .versteckt { display: none; }
+  </style>
+</head>
+<body>
+
+  <!-- Login-Maske -->
+  <div id="login" class="versteckt">
+    <h1>Anmelden</h1>
+    <form id="login-formular">
+      <label for="email">E-Mail</label>
+      <input type="email" id="email" autocomplete="email" required>
+
+      <label for="passwort">Passwort</label>
+      <input type="password" id="passwort" autocomplete="current-password" required>
+
+      <p id="login-fehler"></p>
+      <button type="submit">Anmelden</button>
+    </form>
+    <p class="loginlink"><a href="player.html">Zum Player</a></p>
+  </div>
+
+  <!-- Kalender (erst sichtbar, wenn man eingeloggt ist) -->
+  <div id="kalender" class="versteckt">
+    <div class="benutzerleiste">
+      <span id="benutzer"></span>
+      <span class="rechts">
+        <a class="navlink" href="player.html">Player</a>
+        <button id="abmelden">Abmelden</button>
+      </span>
+    </div>
+    <div class="kopf">
+      <button id="zurueck" aria-label="Voriger Monat">&#8249;</button>
+      <h1 id="monatsname"></h1>
+      <button id="heute">Heute</button>
+      <button id="vor" aria-label="Nächster Monat">&#8250;</button>
+    </div>
+    <div class="raster" id="raster"></div>
+  </div>
+
+  <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+  <script>
+    // ---------- Supabase-Verbindung ----------
+    // Hier deine eigenen Werte eintragen (die Anführungszeichen bleiben stehen).
+    const SUPABASE_URL = 'DEINE_PROJECT_URL';
+    const SUPABASE_KEY = 'DEIN_PUBLISHABLE_KEY';
+
+    let db = null;
+    const verbindungOk = !SUPABASE_URL.includes('DEINE_') && !SUPABASE_KEY.includes('DEIN_');
+    if (verbindungOk) {
+      db = supabase.createClient(SUPABASE_URL, SUPABASE_KEY);
+    }
+
+    // Angemeldeter Benutzer und Live-Kanal
+    let aktuellerNutzer = null;
+    let kanal = null;
+
+    // Termine aus Supabase, Schlüssel = Datum im Format JJJJ-MM-TT.
+    // Jeder Eintrag: { id, title, date, user_id }
+    let termine = {};
+
+    // ---------- Login anzeigen / verstecken ----------
+    function zeigeLogin() {
+      aktuellerNutzer = null;
+      liveUpdatesStoppen();
+      termine = {};
+      document.getElementById('kalender').classList.add('versteckt');
+      document.getElementById('login').classList.remove('versteckt');
+      if (!verbindungOk) {
+        document.getElementById('login-fehler').textContent =
+          'Bitte zuerst SUPABASE_URL und SUPABASE_KEY im Code eintragen.';
+      }
+    }
+
+    function zeigeKalender(benutzer) {
+      // Schon angemeldet und gezeigt? Dann nichts doppelt machen.
+      if (aktuellerNutzer && aktuellerNutzer.id === benutzer.id) return;
+      aktuellerNutzer = benutzer;
+
+      document.getElementById('login').classList.add('versteckt');
+      document.getElementById('kalender').classList.remove('versteckt');
+      document.getElementById('benutzer').textContent = 'Angemeldet als ' + benutzer.email;
+      zeichneKalender();
+      termineLaden();
+      liveUpdatesStarten();
+    }
+
+    // ---------- Termine laden, eintragen, löschen ----------
+    async function termineLaden() {
+      const { data, error } = await db
+        .from('events')
+        .select('id, title, date, user_id')
+        .order('date');
+
+      if (error) {
+        console.error(error);
+        alert('Termine konnten nicht geladen werden: ' + error.message);
+        return;
+      }
+
+      // Termine nach Datum gruppieren: { '2026-12-24': [ {id, title, ...}, ... ] }
+      termine = {};
+      data.forEach(function (e) {
+        if (!termine[e.date]) termine[e.date] = [];
+        termine[e.date].push(e);
+      });
+      zeichneKalender();
+    }
+
+    async function terminEintragen(datum) {
+      const titel = prompt('Neuer Termin am ' + datum + ':');
+      if (!titel || !titel.trim()) return;
+
+      // user_id setzt die Datenbank automatisch auf den angemeldeten Benutzer
+      const { error } = await db.from('events').insert({ title: titel.trim(), date: datum });
+      if (error) {
+        alert('Termin konnte nicht gespeichert werden: ' + error.message);
+        return;
+      }
+      termineLaden();
+    }
+
+    async function terminLoeschen(termin) {
+      if (!aktuellerNutzer || termin.user_id !== aktuellerNutzer.id) {
+        alert('Du kannst nur deine eigenen Termine löschen.');
+        return;
+      }
+      if (!confirm('Termin "' + termin.title + '" löschen?')) return;
+
+      const { error } = await db.from('events').delete().eq('id', termin.id);
+      if (error) {
+        alert('Termin konnte nicht gelöscht werden: ' + error.message);
+        return;
+      }
+      termineLaden();
+    }
+
+    // ---------- Live-Updates ----------
+    function liveUpdatesStarten() {
+      if (kanal) return;
+      kanal = db
+        .channel('events-live')
+        .on('postgres_changes', { event: '*', schema: 'public', table: 'events' }, function () {
+          termineLaden();
+        })
+        .subscribe();
+    }
+
+    function liveUpdatesStoppen() {
+      if (kanal && db) {
+        db.removeChannel(kanal);
+      }
+      kanal = null;
+    }
+
+    // Beim Absenden des Formulars einloggen
+    document.getElementById('login-formular').addEventListener('submit', async function (e) {
+      e.preventDefault();
+      const fehler = document.getElementById('login-fehler');
+      fehler.textContent = '';
+
+      if (!db) {
+        fehler.textContent = 'Bitte zuerst SUPABASE_URL und SUPABASE_KEY im Code eintragen.';
+        return;
+      }
+
+      const email = document.getElementById('email').value.trim();
+      const passwort = document.getElementById('passwort').value;
+
+      const { error } = await db.auth.signInWithPassword({ email: email, password: passwort });
+      if (error) {
+        fehler.textContent = 'Anmeldung fehlgeschlagen: ' + error.message;
+      }
+      // Bei Erfolg wechselt onAuthStateChange (unten) automatisch zum Kalender.
+    });
+
+    // Abmelden
+    document.getElementById('abmelden').addEventListener('click', async function () {
+      if (db) await db.auth.signOut();
+    });
+
+    // Auf Anmeldung und Abmeldung reagieren
+    if (db) {
+      db.auth.onAuthStateChange(function (ereignis, sitzung) {
+        if (sitzung && sitzung.user) {
+          zeigeKalender(sitzung.user);
+        } else {
+          zeigeLogin();
+        }
+      });
+
+      // Beim Laden prüfen, ob schon eine Sitzung besteht (bleibt auch nach Neuladen eingeloggt)
+      db.auth.getSession().then(function (antwort) {
+        const sitzung = antwort.data.session;
+        if (sitzung && sitzung.user) {
+          zeigeKalender(sitzung.user);
+        } else {
+          zeigeLogin();
+        }
+      });
+    } else {
+      zeigeLogin();
+    }
+
+    // ---------- Kalender (Monatsraster) ----------
+    // Aktuell angezeigter Monat (Monat: 0 = Januar, 11 = Dezember)
+    let jahr = new Date().getFullYear();
+    let monat = new Date().getMonth();
+
+
+    const wochentage = ['Mo', 'Di', 'Mi', 'Do', 'Fr', 'Sa', 'So'];
+
+    // Datum als Text im Format JJJJ-MM-TT bauen
+    function datumText(j, m, t) {
+      return j + '-' + String(m + 1).padStart(2, '0') + '-' + String(t).padStart(2, '0');
+    }
+
+    function zeichneKalender() {
+      const raster = document.getElementById('raster');
+      raster.innerHTML = '';
+
+      // Monatsname oben anzeigen
+      const ersterTag = new Date(jahr, monat, 1);
+      document.getElementById('monatsname').textContent =
+        ersterTag.toLocaleDateString('de-DE', { month: 'long', year: 'numeric' });
+
+      // Wochentage Mo bis So als Kopfzeile
+      wochentage.forEach(function (name) {
+        const feld = document.createElement('div');
+        feld.className = 'wochentag';
+        feld.textContent = name;
+        raster.appendChild(feld);
+      });
+
+      // getDay(): So = 0 ... Sa = 6. Umrechnen, damit die Woche mit Montag beginnt.
+      const versatz = (ersterTag.getDay() + 6) % 7;
+
+      // Anzahl der Tage im Monat (Tag 0 des Folgemonats = letzter Tag dieses Monats)
+      const tageImMonat = new Date(jahr, monat + 1, 0).getDate();
+
+      // Leere Felder vor dem 1. des Monats
+      for (let i = 0; i < versatz; i++) {
+        const leer = document.createElement('div');
+        leer.className = 'tag leer';
+        raster.appendChild(leer);
+      }
+
+      const heute = new Date();
+
+      // Alle Tage des Monats einfügen
+      for (let t = 1; t <= tageImMonat; t++) {
+        const feld = document.createElement('div');
+        feld.className = 'tag';
+
+        const istHeute = t === heute.getDate() &&
+                         monat === heute.getMonth() &&
+                         jahr === heute.getFullYear();
+        if (istHeute) feld.classList.add('heute');
+
+        feld.textContent = t;
+
+        // Termine dieses Tages anzeigen
+        const liste = termine[datumText(jahr, monat, t)] || [];
+        liste.forEach(function (termin) {
+          const eintrag = document.createElement('span');
+          eintrag.className = 'termin';
+          eintrag.textContent = termin.title;
+          eintrag.title = termin.title;
+
+          // Klick auf einen Termin = löschen (nur eigene)
+          eintrag.addEventListener('click', function (ereignis) {
+            ereignis.stopPropagation();
+            terminLoeschen(termin);
+          });
+
+          feld.appendChild(eintrag);
+        });
+
+        // Klick auf einen Tag = Termin eintragen
+        const datum = datumText(jahr, monat, t);
+        feld.addEventListener('click', function () {
+          terminEintragen(datum);
+        });
+
+        raster.appendChild(feld);
+      }
+    }
+
+    // Monat wechseln
+    document.getElementById('zurueck').addEventListener('click', function () {
+      monat--;
+      if (monat < 0) { monat = 11; jahr--; }
+      zeichneKalender();
+    });
+
+    document.getElementById('vor').addEventListener('click', function () {
+      monat++;
+      if (monat > 11) { monat = 0; jahr++; }
+      zeichneKalender();
+    });
+
+    document.getElementById('heute').addEventListener('click', function () {
+      jahr = new Date().getFullYear();
+      monat = new Date().getMonth();
+      zeichneKalender();
+    });
+  </script>
+
+</body>
+</html>
