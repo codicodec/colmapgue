@@ -5,6 +5,7 @@
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Kalender</title>
   <style>
+    :root { --radius: 0; } /* Eckenrundung: 0 = eckig. Zum Runden z. B. 8px eintragen */
     * { box-sizing: border-box; }
 
     body {
@@ -19,7 +20,7 @@
       max-width: 700px;
       margin: 0 auto;
       background: #bbc984;
-      border-radius: 12px;
+      border-radius: var(--radius);
       padding: 16px;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
     }
@@ -45,7 +46,7 @@
       border: none;
       background: #ddb02a;
       color: #fff;
-      border-radius: 8px;
+      border-radius: var(--radius);
       padding: 8px 12px;
       font-size: 1rem;
       cursor: pointer;
@@ -71,7 +72,7 @@
     .tag {
       min-height: 70px;
       border: 1px solid #e3e5e8;
-      border-radius: 8px;
+      border-radius: var(--radius);
       padding: 4px;
       font-size: 0.9rem;
       cursor: pointer;
@@ -100,7 +101,7 @@
       font-weight: 400;
       background: #ddb02a;
       color: #fff;
-      border-radius: 4px;
+      border-radius: var(--radius);
       white-space: nowrap;
       overflow: hidden;
       text-overflow: ellipsis;
@@ -111,7 +112,7 @@
       max-width: 360px;
       margin: 40px auto;
       background: #bbc984;
-      border-radius: 12px;
+      border-radius: var(--radius);
       padding: 24px;
       box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
     }
@@ -134,7 +135,7 @@
       padding: 10px;
       margin-bottom: 12px;
       border: 1px solid #e3e5e8;
-      border-radius: 8px;
+      border-radius: var(--radius);
       font-size: 1rem;
     }
 
@@ -143,7 +144,7 @@
       border: none;
       background: #ddb02a;
       color: #fff;
-      border-radius: 8px;
+      border-radius: var(--radius);
       padding: 10px 12px;
       font-size: 1rem;
       cursor: pointer;
@@ -170,7 +171,7 @@
       border: none;
       background: #ddb02a;
       color: #fff;
-      border-radius: 8px;
+      border-radius: var(--radius);
       padding: 6px 10px;
       font-size: 0.85rem;
       cursor: pointer;
@@ -181,13 +182,42 @@
     .navlink {
       background: #ddb02a;
       color: #fff;
-      border-radius: 8px;
+      border-radius: var(--radius);
       padding: 6px 10px;
       font-size: 0.85rem;
       text-decoration: none;
     }
 
     .loginlink { text-align: center; margin: 12px 0 0; font-size: 0.9rem; }
+
+    /* ---------- Spielemenü ---------- */
+    #menue {
+      max-width: 420px;
+      margin: 24px auto;
+      background: #bbc984;
+      border-radius: var(--radius);
+      padding: 16px;
+      box-shadow: 0 2px 8px rgba(0, 0, 0, 0.1);
+    }
+    #menue h1 { font-size: 1.3rem; margin: 0 0 14px; text-align: center; }
+    .menuknopf {
+      display: block;
+      width: 100%;
+      margin-bottom: 10px;
+      padding: 14px 12px;
+      border: none;
+      border-radius: var(--radius);
+      background: #ddb02a;
+      color: #fff;
+      font-size: 1.05rem;
+      text-align: center;
+      text-decoration: none;
+      cursor: pointer;
+    }
+    .menuknopf small { display: block; font-size: 0.75rem; opacity: 0.9; margin-top: 2px; }
+    .menuknopf:disabled { opacity: 0.5; cursor: default; }
+    .menuknopf.hell { background: #fff; color: #222; border: 1px solid #e3e5e8; }
+    .menutrenner { border-top: 1px solid rgba(0,0,0,0.15); margin: 14px 0 10px; }
 
     .versteckt { display: none; }
   </style>
@@ -207,7 +237,21 @@
       <p id="login-fehler"></p>
       <button type="submit">Anmelden</button>
     </form>
-    <p class="loginlink"><a href="player.html">Zum Player</a></p>
+    <p class="loginlink"><a href="player.html">Zum Player (eigener Login)</a></p>
+  </div>
+
+  <!-- Spielemenü (nach der Anmeldung) -->
+  <div id="menue" class="versteckt">
+    <div class="benutzerleiste">
+      <span id="menuBenutzer"></span>
+      <span class="rechts"><button id="menuAbmelden">Abmelden</button></span>
+    </div>
+    <h1>Was möchtest du öffnen?</h1>
+    <button class="menuknopf" id="mKalender" type="button">Kalender</button>
+    <a class="menuknopf" href="scrabble.html">Wordalubadubdub<small>Scrabble für 2–4 Spieler</small></a>
+    <a class="menuknopf" href="schach.html">Schach<small>für 2 Spieler</small></a>
+    <div class="menutrenner"></div>
+    <a class="menuknopf hell" href="player.html">Player<small>eigener Login</small></a>
   </div>
 
   <!-- Kalender (erst sichtbar, wenn man eingeloggt ist) -->
@@ -215,7 +259,7 @@
     <div class="benutzerleiste">
       <span id="benutzer"></span>
       <span class="rechts">
-        <a class="navlink" href="player.html">Player</a>
+        <button id="zumMenue">Menü</button>
         <button id="abmelden">Abmelden</button>
       </span>
     </div>
@@ -232,8 +276,8 @@
   <script>
     // ---------- Supabase-Verbindung ----------
     // Hier deine eigenen Werte eintragen (die Anführungszeichen bleiben stehen).
-    const SUPABASE_URL = 'DEINE_PROJECT_URL';
-    const SUPABASE_KEY = 'DEIN_PUBLISHABLE_KEY';
+    const SUPABASE_URL = 'https://kpkclibkjepbhmziizej.supabase.co';
+    const SUPABASE_KEY = 'sb_publishable_DMzp0pFAgDsOYiic-Zpsgw_FHbhXrKB';
 
     let db = null;
     const verbindungOk = !SUPABASE_URL.includes('DEINE_') && !SUPABASE_KEY.includes('DEIN_');
@@ -255,6 +299,7 @@
       liveUpdatesStoppen();
       termine = {};
       document.getElementById('kalender').classList.add('versteckt');
+      document.getElementById('menue').classList.add('versteckt');
       document.getElementById('login').classList.remove('versteckt');
       if (!verbindungOk) {
         document.getElementById('login-fehler').textContent =
@@ -262,14 +307,26 @@
       }
     }
 
+    // Nach der Anmeldung zuerst das Spielemenü zeigen
     function zeigeKalender(benutzer) {
       // Schon angemeldet und gezeigt? Dann nichts doppelt machen.
       if (aktuellerNutzer && aktuellerNutzer.id === benutzer.id) return;
       aktuellerNutzer = benutzer;
-
       document.getElementById('login').classList.add('versteckt');
-      document.getElementById('kalender').classList.remove('versteckt');
       document.getElementById('benutzer').textContent = 'Angemeldet als ' + benutzer.email;
+      document.getElementById('menuBenutzer').textContent = 'Angemeldet als ' + benutzer.email;
+      zeigeMenue();
+    }
+
+    function zeigeMenue() {
+      liveUpdatesStoppen();
+      document.getElementById('kalender').classList.add('versteckt');
+      document.getElementById('menue').classList.remove('versteckt');
+    }
+
+    function kalenderOeffnen() {
+      document.getElementById('menue').classList.add('versteckt');
+      document.getElementById('kalender').classList.remove('versteckt');
       zeichneKalender();
       termineLaden();
       liveUpdatesStarten();
@@ -362,6 +419,12 @@
         fehler.textContent = 'Anmeldung fehlgeschlagen: ' + error.message;
       }
       // Bei Erfolg wechselt onAuthStateChange (unten) automatisch zum Kalender.
+    });
+
+    document.getElementById('mKalender').addEventListener('click', kalenderOeffnen);
+    document.getElementById('zumMenue').addEventListener('click', zeigeMenue);
+    document.getElementById('menuAbmelden').addEventListener('click', async function () {
+      if (db) await db.auth.signOut();
     });
 
     // Abmelden
