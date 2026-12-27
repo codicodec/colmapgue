@@ -1,0 +1,873 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Schach</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --bg: #f4f5f7; --panel: #bbc984; --gold: #ddb02a; --gold-dunkel: #b98f12; --text: #222; --hover: #eef3ff;
+    --fehler: #a00; --radius: 0; /* Eckenrundung: 0 = eckig. Zum Runden z. B. 8px eintragen */ --feld: #e3e5e8; --stein: #f6e7b4; --stein-rand: #b99a3a; --brett: #cdd9a0;
+    --w3: #c0392b; --w2: #eaa79d; --b3: #2f6db5; --b2: #9cc6ea;
+  }
+  html { -webkit-text-size-adjust: 100%; }
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; background: var(--bg); color: var(--text); }
+  [hidden] { display: none !important; }
+  .seite { max-width: 720px; margin: 0 auto; }
+  .box { background: var(--panel); border-radius: var(--radius); padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
+  .schmal { max-width: 420px; margin: 24px auto; }
+  h1 { font-size: 1.3rem; margin: 0 0 12px; text-align: center; }
+  h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  p { margin: 0 0 10px; }
+  .kopfzeile { display: flex; justify-content: space-between; align-items: center; gap: 8px; max-width: 720px; margin: 0 auto 10px; }
+  .btn, a.btn {
+    display: inline-block; border: none; background: var(--gold); color: #fff; border-radius: var(--radius);
+    padding: 10px 14px; font: inherit; font-size: 1rem; cursor: pointer; text-decoration: none; text-align: center;
+  }
+  .btn:hover { background: var(--gold-dunkel); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.klein { padding: 6px 10px; font-size: .85rem; }
+  .btn.voll { width: 100%; }
+  .btn.hell { background: #fff; color: var(--text); border: 1px solid var(--feld); }
+  .btn.hell:hover { background: var(--hover); }
+  input[type=text], input[type=password] {
+    width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid var(--feld); border-radius: var(--radius); font: inherit; font-size: 1rem; background: #fff;
+  }
+  .meldung { color: var(--fehler); font-size: .9rem; min-height: 1.2em; margin-top: 10px; }
+  .meldung.ok { color: #333; }
+  .reihe { display: flex; gap: 8px; align-items: stretch; margin-bottom: 10px; }
+  .reihe input { margin: 0; flex: 1; min-width: 0; }
+  .trenner { font-weight: 600; font-size: .85rem; margin: 14px 0 6px; }
+  .raumliste { display: flex; flex-direction: column; gap: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+  .chip { background: #fff; border-radius: var(--radius); padding: 5px 12px; font-size: .9rem; border: 1px solid var(--feld); }
+  .chip.ich { border-color: var(--gold); font-weight: 600; }
+  .klein-text { font-size: .85rem; color: #333; }
+
+  /* ----- Spielseite ----- */
+  #seiteSpiel { max-width: 560px; }
+  .spielerzeile { display: flex; justify-content: space-between; align-items: center; background: var(--panel); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 6px; border: 2px solid transparent; }
+  .spielerzeile.dran { border-color: var(--gold); background: #d6e09f; }
+  .spielerzeile .farbe { display: inline-block; width: 12px; height: 12px; border: 1px solid #222; margin-right: 6px; vertical-align: -1px; }
+  .spielerzeile .farbe.w { background: #fff; } .spielerzeile .farbe.b { background: #222; }
+  #hinweis { background: var(--panel); border-radius: var(--radius); padding: 8px 12px; margin: 6px 0; font-size: .95rem; min-height: 2.4em; }
+  #brettWrap { container-type: inline-size; width: 100%; margin-bottom: 8px; }
+  #brett { display: grid; grid-template-columns: repeat(8, 1fr); grid-template-rows: repeat(8, 1fr); width: 100%; aspect-ratio: 1; border: 2px solid #8a9a5b; user-select: none; -webkit-user-select: none; touch-action: manipulation; }
+  .f { position: relative; display: flex; align-items: center; justify-content: center; font-size: 10.5cqw; line-height: 1; cursor: pointer; min-width: 0; }
+  .f.hell { background: #e9efd0; } .f.dunkel { background: #a8b96c; }
+  .f .koord { position: absolute; font-size: 2.4cqw; font-weight: 700; color: rgba(0,0,0,.45); }
+  .f .koord.zeile { left: 3px; top: 2px; } .f .koord.spalte { right: 3px; bottom: 1px; }
+  .f.letzt::before { content: ''; position: absolute; inset: 0; background: rgba(221,176,42,.45); }
+  .f.gewaehlt::before { content: ''; position: absolute; inset: 0; background: rgba(221,176,42,.85); }
+  .f.schach { background: radial-gradient(circle, #e04b3a 0%, #e04b3a 35%, transparent 75%), inherit; }
+  .f.hell.schach { background: radial-gradient(circle, #e04b3a 0%, #e04b3a 35%, #e9efd0 80%); }
+  .f.dunkel.schach { background: radial-gradient(circle, #e04b3a 0%, #e04b3a 35%, #a8b96c 80%); }
+  .f.ziel::after { content: ''; position: absolute; width: 28%; height: 28%; background: rgba(60,60,0,.35); }
+  .f.ziel.beute::after { width: 100%; height: 100%; background: transparent; border: 5px solid rgba(60,60,0,.4); }
+  .p { position: relative; z-index: 1; font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", system-ui, sans-serif; }
+  .p.w { color: #fff; text-shadow: 1px 0 #222, -1px 0 #222, 0 1px #222, 0 -1px #222, 1px 1px #222, -1px -1px #222, 1px -1px #222, -1px 1px #222; }
+  .p.b { color: #1d1d1d; }
+  .knoepfe { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .knoepfe .btn { flex: 1 1 auto; padding: 9px 10px; font-size: .95rem; }
+  #zuege { background: #fff; border-radius: var(--radius); padding: 8px 12px; max-height: 130px; overflow: auto; font-size: .85rem; border: 1px solid var(--feld); }
+  #zuege span { display: inline-block; min-width: 4.8em; margin-right: 6px; }
+  #zuege b { color: #7a5b00; }
+  #endeBanner { background: #fff; border: 2px solid var(--gold); border-radius: var(--radius); padding: 10px; margin-bottom: 8px; text-align: center; }
+  #endeBanner .btn { margin-top: 8px; }
+  #angebot { background: #fff; border: 2px solid var(--gold); border-radius: var(--radius); padding: 10px; margin-bottom: 8px; }
+  #angebot .knoepfe { margin: 8px 0 0; }
+  .promo { display: flex; gap: 8px; justify-content: center; margin: 12px 0; }
+  .promo button { width: 64px; height: 64px; font-size: 42px; background: var(--stein); border: 1px solid #b99a3a; border-radius: var(--radius); cursor: pointer; font-family: "Segoe UI Symbol", "Noto Sans Symbols 2", "DejaVu Sans", sans-serif; }
+  .promo button:hover { background: #ffefae; }
+
+  /* ----- Overlays ----- */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 20; }
+  .overlay .box { max-width: 460px; width: 100%; max-height: 90vh; overflow: auto; background: #f1f5e0; }
+  .regeln li { margin-bottom: 6px; }
+  .regeln ul { padding-left: 18px; margin: 0 0 10px; }
+  ol.rang { padding-left: 0; list-style: none; margin: 0 0 14px; }
+  ol.rang li { display: flex; justify-content: space-between; gap: 8px; background: #fff; border-radius: var(--radius); padding: 10px 12px; margin-bottom: 6px; }
+  ol.rang li.erster { border: 2px solid var(--gold); font-weight: 700; }
+  #fehlerbox { position: fixed; left: 8px; right: 8px; bottom: 8px; background: #fff0f0; border: 1px solid var(--fehler); color: var(--fehler); padding: 8px; border-radius: var(--radius); z-index: 30; font-size: .8rem; }
+</style>
+</head>
+<body>
+<div id="fehlerbox" hidden></div>
+
+<!-- Anmeldung -->
+<section class="seite" id="seiteLogin" hidden>
+  <div class="box schmal">
+    <h1>Schach</h1>
+    <p class="klein-text" id="loginHinweis"></p>
+    <p id="loginLaden">Prüfe Anmeldung …</p>
+    <div id="loginForm" hidden>
+      <input id="loginMail" type="text" inputmode="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="E-Mail">
+      <input id="loginPw" type="password" autocomplete="current-password" placeholder="Passwort">
+      <button class="btn voll" id="btnLogin" type="button">Anmelden</button>
+    </div>
+    <p class="meldung" id="loginStatus" aria-live="polite"></p>
+    <p style="text-align:center;margin:8px 0 0"><a href="index.html">← Zum Menü</a></p>
+  </div>
+</section>
+
+<!-- Räume -->
+<section class="seite" id="seiteRaum" hidden>
+  <div class="box schmal">
+    <h1>Schach</h1>
+    <p class="klein-text" id="angemeldet"></p>
+    <button class="btn voll" id="btnRaumNeu" type="button">Neuen Raum erstellen</button>
+    <div class="trenner">Mit Code beitreten</div>
+    <div class="reihe">
+      <input id="codeEin" type="text" maxlength="8" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="btn" id="btnBeitreten" type="button">Beitreten</button>
+    </div>
+    <div class="trenner" id="listeTitel" hidden>Meine Räume</div>
+    <div class="raumliste" id="raumListe"></div>
+    <p class="meldung" id="raumStatus" aria-live="polite"></p>
+    <div class="reihe" style="margin-top:14px">
+      <a class="btn hell" href="index.html" style="flex:1">← Menü</a>
+      <button class="btn hell" id="btnRegeln1" type="button" style="flex:1">Regeln</button>
+      <button class="btn hell" id="btnAbmelden" type="button" style="flex:1">Abmelden</button>
+    </div>
+  </div>
+</section>
+
+<!-- Alter Ego -->
+<section class="seite" id="seiteName" hidden>
+  <div class="box schmal">
+    <h1>Dein Spielname</h1>
+    <p class="klein-text">Wähle ein Alter Ego (Fantasiename). Bitte <b>keine Klarnamen</b> und keine persönlichen Angaben verwenden – der Name ist für alle im Raum sichtbar.</p>
+    <input id="nameEin" type="text" maxlength="20" placeholder="z. B. Pinguin42" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+    <div class="reihe">
+      <button class="btn hell" id="btnNameZurueck" type="button">← Zurück</button>
+      <button class="btn" id="btnNameOk" type="button" style="flex:1">Weiter zur Lobby</button>
+    </div>
+    <p class="meldung" id="nameStatus" aria-live="polite"></p>
+  </div>
+</section>
+
+<!-- Lobby -->
+<section class="seite" id="seiteLobby" hidden>
+  <div class="box schmal">
+    <h1>Lobby</h1>
+    <p class="klein-text" id="lobbyInfo"></p>
+    <div class="chips" id="spielerListe"></div>
+    <button class="btn voll" id="btnStarten" type="button">Spiel starten</button>
+    <p class="meldung" id="lobbyHinweis" aria-live="polite"></p>
+    <div class="reihe" style="margin-top:10px">
+      <button class="btn hell" id="btnEinladen" type="button" style="flex:1">Einladen</button>
+      <button class="btn hell" id="btnRegeln2" type="button" style="flex:1">Regeln</button>
+      <button class="btn hell" id="btnRaeume" type="button" style="flex:1">Räume</button>
+    </div>
+  </div>
+</section>
+
+<!-- Spiel -->
+<section class="seite" id="seiteSpiel" hidden>
+  <div class="kopfzeile">
+    <button class="btn hell klein" id="btnVerlassen" type="button">Verlassen</button>
+    <span class="klein-text" id="raumKopf"></span>
+    <button class="btn hell klein" id="btnRegeln3" type="button">Regeln</button>
+  </div>
+  <div class="spielerzeile" id="zeileOben"></div>
+  <div id="brettWrap"><div id="brett"></div></div>
+  <div class="spielerzeile" id="zeileUnten"></div>
+  <div id="hinweis" aria-live="polite"></div>
+  <div id="angebot" hidden></div>
+  <div id="endeBanner" hidden></div>
+  <div class="knoepfe">
+    <button class="btn hell" id="btnRemis" type="button">Remis anbieten</button>
+    <button class="btn hell" id="btnAufgeben" type="button">Aufgeben</button>
+  </div>
+  <div id="zuege" aria-live="polite"></div>
+</section>
+
+<!-- Ende -->
+<section class="seite" id="seiteEnde" hidden>
+  <div class="box schmal">
+    <h1>Spielende</h1>
+    <ol class="rang" id="endeRang"></ol>
+    <p class="klein-text" id="endeInfo"></p>
+    <button class="btn voll" id="btnNochmal" type="button">Zur Lobby</button>
+  </div>
+</section>
+
+<!-- Overlays -->
+<div class="overlay" id="ovPromo" hidden>
+  <div class="box">
+    <h2>Bauernumwandlung</h2>
+    <div class="promo" id="promoWahl"></div>
+    <button class="btn hell voll" id="btnPromoAb" type="button">Abbrechen</button>
+  </div>
+</div>
+<div class="overlay" id="ovRegeln" hidden>
+  <div class="box regeln">
+    <h2>Kurzregeln</h2>
+    <ul>
+      <li>2 Spieler, Weiß beginnt. Die Farben werden beim Start zufällig verteilt.</li>
+      <li>Figur antippen, dann ein markiertes Zielfeld antippen.</li>
+      <li>Alle Sonderzüge sind eingebaut: Rochade, en passant und Bauernumwandlung.</li>
+      <li>Wer im Schach steht, muss es sofort aufheben. Schachmatt beendet das Spiel.</li>
+      <li>Remis: Patt, zu wenig Material, dreimalige Stellungswiederholung, 50 Züge ohne Schlag oder Bauernzug oder Einigung.</li>
+      <li>Aufgeben und Remis anbieten sind mit Bestätigung möglich.</li>
+    </ul>
+    <button class="btn voll" id="btnRegelnZu" type="button">Schließen</button>
+  </div>
+</div>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  window.addEventListener('error', function (e) {
+    const b = $('fehlerbox'); b.hidden = false; b.textContent = 'Fehler: ' + (e.message || e);
+  });
+  const MAX_SPIELER = 2, MIN_SPIELER = 2;
+
+  /* ================= Verbindung / Räume ================= */
+  const CODE_ZEICHEN = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const NAME_KEY = 'schach-name-v1';
+  const rid = () => Math.random().toString(36).slice(2, 12);
+  const Rm = { db: null, user: null, code: '', sid: rid(), name: 'Gast', ch: null, joined: false, leute: [], t: 0, tracked: false, weg: null, auto: '', notiz: '' };
+  const fehlerText = e => (e && e.message) ? e.message : String(e);
+  const leeren = el => { while (el.firstChild) el.removeChild(el.firstChild); };
+  let seite = '';
+  function zeigeSeite(n) {
+    seite = n;
+    ['Login', 'Raum', 'Name', 'Lobby', 'Spiel', 'Ende'].forEach(s => { $('seite' + s).hidden = (s.toLowerCase() !== n); });
+    window.scrollTo(0, 0);
+  }
+  const m0 = /raum=([A-Za-z0-9]{5,8})/.exec(location.hash || '');
+  if (m0) Rm.auto = m0[1].toUpperCase();
+
+  function konfiguriert() {
+    return typeof window.supabase !== 'undefined' && window.supabase && typeof window.supabase.createClient === 'function' &&
+      typeof window.SUPABASE_URL === 'string' && /^https:\/\//.test(window.SUPABASE_URL) &&
+      typeof window.SUPABASE_KEY === 'string' && window.SUPABASE_KEY.length > 10 && window.SUPABASE_KEY.indexOf('DEIN') !== 0;
+  }
+  function db() {
+    // Standard-Speicherschlüssel: gleiche Anmeldung wie im Kalender (kein zweiter Login nötig)
+    if (!Rm.db && konfiguriert()) Rm.db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 20 } } });
+    return Rm.db;
+  }
+  const neuerCode = () => { let c = ''; for (let k = 0; k < 6; k++) c += CODE_ZEICHEN.charAt(Math.floor(Math.random() * CODE_ZEICHEN.length)); return c; };
+  const linkFuer = code => location.href.split('#')[0] + '#raum=' + code;
+
+  /* ----- Anmelden ----- */
+  const loginMeldung = t => { $('loginStatus').textContent = t || ''; };
+  function zeigeLoginForm() {
+    $('loginLaden').hidden = true; $('loginForm').hidden = false;
+    $('loginHinweis').textContent = Rm.auto ? 'Einladung zu Raum ' + Rm.auto + '. Melde dich an, um beizutreten.' : '';
+  }
+  async function sitzungPruefen() {
+    try {
+      const r = await db().auth.getSession();
+      if (r && r.data && r.data.session && r.data.session.user) { nachLogin(r.data.session.user); return; }
+    } catch (e) { /* weiter zum Login */ }
+    zeigeLoginForm();
+  }
+  async function anmelden() {
+    const mail = $('loginMail').value.trim(), pw = $('loginPw').value;
+    if (!mail || !pw) { loginMeldung('Bitte E-Mail und Passwort eingeben.'); return; }
+    loginMeldung('Melde an …');
+    try {
+      const r = await db().auth.signInWithPassword({ email: mail, password: pw });
+      if (r.error || !r.data || !r.data.user) { loginMeldung('Anmeldung fehlgeschlagen. Prüfe E-Mail und Passwort.'); return; }
+      $('loginPw').value = ''; loginMeldung('');
+      nachLogin(r.data.user);
+    } catch (e) { loginMeldung('Anmeldung nicht möglich: ' + fehlerText(e)); }
+  }
+  function nachLogin(user) {
+    Rm.user = user;
+    if (Rm.auto) { const c = Rm.auto; Rm.auto = ''; zeigeSeite('raum'); raeumeAnzeigen(); beitreten(c); }
+    else { zeigeSeite('raum'); raeumeAnzeigen(); }
+  }
+  async function abmelden() {
+    kanalSchliessen(); spielStoppen();
+    try { await db().auth.signOut(); } catch (e) { /* egal */ }
+    Rm.user = null; $('loginMail').value = ''; $('loginPw').value = '';
+    zeigeSeite('login'); zeigeLoginForm();
+  }
+
+  /* ----- Räume ----- */
+  const raumNotiz = t => { $('raumStatus').textContent = t || ''; };
+  function raeumeAnzeigen() {
+    $('angemeldet').textContent = Rm.user ? 'Angemeldet als ' + (Rm.user.email || '') : '';
+    raumNotiz(''); ladeRaeume();
+  }
+  async function ladeRaeume() {
+    leeren($('raumListe')); $('listeTitel').hidden = true;
+    if (!Rm.user || !db()) return;
+    try {
+      const r = await db().from('schach_members').select('code').order('joined_at', { ascending: false });
+      if (r.error) { raumNotiz('Räume konnten nicht geladen werden: ' + r.error.message + ' (Wurde schach-setup.sql ausgeführt?)'); return; }
+      const liste = (r.data || []).slice(0, 12);
+      $('listeTitel').hidden = !liste.length;
+      liste.forEach(row => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'btn hell'; b.textContent = 'Raum ' + row.code;
+        b.addEventListener('click', () => beitreten(row.code));
+        $('raumListe').appendChild(b);
+      });
+    } catch (e) { raumNotiz('Räume konnten nicht geladen werden: ' + fehlerText(e)); }
+  }
+  async function raumErstellen() {
+    raumNotiz('Erstelle Raum …');
+    try {
+      for (let v = 0; v < 5; v++) {
+        const c = neuerCode();
+        const r = await db().rpc('schach_raum_erstellen', { c: c });
+        if (!r.error) { await betreten(c); return; }
+        if (r.error.code !== '23505') { raumNotiz('Raum konnte nicht erstellt werden: ' + r.error.message + ' (Wurde schach-setup.sql ausgeführt?)'); return; }
+      }
+      raumNotiz('Raum konnte nicht erstellt werden. Bitte noch einmal versuchen.');
+    } catch (e) { raumNotiz('Raum konnte nicht erstellt werden: ' + fehlerText(e)); }
+  }
+  async function beitreten(code) {
+    const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (c.length < 5 || c.length > 8) { raumNotiz('Bitte einen gültigen Code eingeben.'); return; }
+    raumNotiz('Trete bei …');
+    try {
+      const r = await db().rpc('schach_raum_beitreten', { c: c });
+      if (r.error) { raumNotiz('Beitritt nicht möglich: ' + r.error.message); return; }
+      if (r.data === 'voll') { raumNotiz('Dieser Raum ist voll (höchstens ' + MAX_SPIELER + ' Spieler).'); return; }
+      if (r.data !== true) { raumNotiz('Diesen Raum gibt es nicht. Prüfe den Code.'); return; }
+      await betreten(c);
+    } catch (e) { raumNotiz('Beitritt nicht möglich: ' + fehlerText(e)); }
+  }
+
+  function trackeMich() {
+    if (!Rm.ch) return;
+    if (!Rm.t) Rm.t = Date.now();
+    try { const r = Rm.ch.track({ sid: Rm.sid, name: Rm.name, t: Rm.t }); if (r && r.catch) r.catch(() => {}); Rm.tracked = true; } catch (e) { /* egal */ }
+  }
+  function namenBelegt(n) {
+    if (!Rm.ch) return false;
+    const st = Rm.ch.presenceState(), k = String(n).toLowerCase();
+    return Object.keys(st).some(key => (st[key] || []).some(m => (m.sid || key) !== Rm.sid && String(m.name || '').toLowerCase() === k));
+  }
+  function kanalOeffnen(code) {
+    return new Promise(function (resolve) {
+      const ch = db().channel('schach-raum-' + code, { config: { private: true, broadcast: { self: false }, presence: { key: Rm.sid } } });
+      Rm.ch = ch;
+      ch.on('broadcast', { event: 'm' }, function (msg) { if (Rm.ch === ch && msg && msg.payload) empfange(msg.payload); });
+      ch.on('presence', { event: 'sync' }, function () { if (Rm.ch === ch) presenceSync(); });
+      let fertig = false;
+      const ende = ok => { if (!fertig) { fertig = true; clearTimeout(zeit); resolve(ok); } };
+      const zeit = setTimeout(() => ende(false), 8000);
+      ch.subscribe(function (status) {
+        if (Rm.ch !== ch) return;
+        if (status === 'SUBSCRIBED') { Rm.joined = true; ende(true); }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { Rm.joined = false; ende(false); }
+      });
+    });
+  }
+  function kanalSchliessen() {
+    clearTimeout(Rm.weg); Rm.weg = null;
+    const ch = Rm.ch;
+    Rm.ch = null; Rm.joined = false; Rm.leute = []; Rm.code = '';
+    if (ch && Rm.db) { try { Rm.db.removeChannel(ch); } catch (e) { /* egal */ } }
+  }
+
+  /* ----- Spielname ----- */
+  let nameWarte = null;
+  function namePruefen(t) {
+    t = String(t || '').replace(/\s+/g, ' ').trim();
+    if (t.length < 2) return { fehler: 'Bitte mindestens 2 Zeichen eingeben.' };
+    if (/@/.test(t)) return { fehler: 'Bitte keine E-Mail-Adresse verwenden, sondern einen Fantasienamen.' };
+    return { name: t.slice(0, 20) };
+  }
+  function fragNamen(hinweis) {
+    return new Promise(function (resolve) {
+      if (nameWarte) nameWarte(null);
+      nameWarte = resolve;
+      let alt = '';
+      try { alt = localStorage.getItem(NAME_KEY) || ''; } catch (e) { /* egal */ }
+      $('nameEin').value = namePruefen(alt).name || '';
+      $('nameStatus').textContent = hinweis || '';
+      zeigeSeite('name');
+      try { $('nameEin').focus(); } catch (e) { /* egal */ }
+    });
+  }
+  function nameFertig(ok) {
+    if (!nameWarte) return;
+    if (ok) {
+      const r = namePruefen($('nameEin').value);
+      if (r.fehler) { $('nameStatus').textContent = r.fehler; return; }
+      try { localStorage.setItem(NAME_KEY, r.name); } catch (e) { /* egal */ }
+      const f = nameWarte; nameWarte = null; f(r.name);
+    } else { const f = nameWarte; nameWarte = null; f(null); }
+  }
+
+  async function betreten(code) {
+    kanalSchliessen(); spielStoppen();
+    Rm.code = code; Rm.t = 0; Rm.tracked = false;
+    raumNotiz('Öffne Raum …');
+    const ok = await kanalOeffnen(code);
+    if (!ok) {
+      kanalSchliessen();
+      raumNotiz('Verbindung zum Raum fehlgeschlagen. Prüfe die Realtime-Einstellungen und die Richtlinien aus schach-setup.sql.');
+      zeigeSeite('raum');
+      return;
+    }
+    await new Promise(res => setTimeout(res, 800));
+    let hinweis = '';
+    for (;;) {
+      const gewaehlt = await fragNamen(hinweis);
+      if (!gewaehlt) { kanalSchliessen(); zeigeSeite('raum'); return; }
+      if (namenBelegt(gewaehlt)) { hinweis = 'Dieser Name ist im Raum schon vergeben. Bitte wähle einen anderen.'; continue; }
+      Rm.name = gewaehlt; break;
+    }
+    Rm.code = code;
+    trackeMich();
+    raumNotiz('');
+    zeigeSeite('lobby');
+    presenceSync();
+  }
+
+  function presenceSync() {
+    if (!Rm.ch) return;
+    const st = Rm.ch.presenceState();
+    const gesehen = {}, liste = [];
+    Object.keys(st).forEach(k => (st[k] || []).forEach(m => {
+      const sid = m.sid || k;
+      if (gesehen[sid]) return;
+      gesehen[sid] = true;
+      liste.push({ sid: sid, name: String(m.name || '?').slice(0, 20), t: +m.t || 0 });
+    }));
+    liste.sort((a, b) => a.t - b.t || (a.sid < b.sid ? -1 : 1));
+    Rm.leute = liste;
+    if (Rm.tracked) {
+      const meinIdx = liste.findIndex(p => p.sid === Rm.sid);
+      const doppelt = meinIdx > 0 && liste.slice(0, meinIdx).some(p => p.name.toLowerCase() === Rm.name.toLowerCase());
+      if (doppelt) {
+        const basis = Rm.name.replace(/ \d+$/, '').slice(0, 17);
+        let k = 2;
+        while (liste.some(p => p.name.toLowerCase() === (basis + ' ' + k).toLowerCase())) k++;
+        Rm.name = basis + ' ' + k; trackeMich();
+      }
+    }
+    if (seite === 'lobby') zeigeLobby();
+    pruefeGegner();
+  }
+
+  function sendeRaum(t, o) {
+    if (!Rm.ch || !Rm.joined) return;
+    const p = o || {}; p.t = t; p.f = Rm.sid;
+    try { const r = Rm.ch.send({ type: 'broadcast', event: 'm', payload: p }); if (r && r.catch) r.catch(() => {}); } catch (e) { /* egal */ }
+  }
+
+  /* ----- Lobby ----- */
+  function zeigeLobby() {
+    $('lobbyInfo').textContent = 'Raum ' + Rm.code + ' · ' + Rm.leute.length + ' von ' + MAX_SPIELER + ' Spielern';
+    const box = $('spielerListe'); leeren(box);
+    Rm.leute.forEach(p => {
+      const c = document.createElement('span');
+      c.className = 'chip' + (p.sid === Rm.sid ? ' ich' : '');
+      c.textContent = p.sid === Rm.sid ? p.name + ' (du)' : p.name;
+      box.appendChild(c);
+    });
+    const n = Rm.leute.length;
+    $('btnStarten').disabled = n < MIN_SPIELER || n > MAX_SPIELER;
+    if (n < MIN_SPIELER) $('lobbyHinweis').textContent = 'Zum Starten werden mindestens 2 Spieler gebraucht. Lade jemanden ein.';
+    else if ($('lobbyHinweis').dataset.fix !== '1') $('lobbyHinweis').textContent = '';
+  }
+  async function einladen() {
+    const l = linkFuer(Rm.code);
+    try {
+      if (navigator.share) { await navigator.share({ title: 'Wordalubadubdub', text: 'Spiel mit mir Wordalubadubdub – Raum ' + Rm.code, url: l }); return; }
+    } catch (e) { return; }
+    try { await navigator.clipboard.writeText(l); $('lobbyHinweis').textContent = 'Einladungslink kopiert.'; }
+    catch (e) { $('lobbyHinweis').textContent = 'Link: ' + l; }
+  }
+
+  /* ================= Schach-Engine ================= */
+  const GLYPH = { K: '♚', Q: '♛', R: '♜', B: '♝', N: '♞', P: '♟' };
+  const glyph = t => GLYPH[t] + '\uFE0E';
+  const BUCH = { K: 'K', Q: 'D', R: 'T', B: 'L', N: 'S', P: '' };
+  const idx = (r, c) => r * 8 + c;
+  const feldName = i => 'abcdefgh'[i & 7] + (8 - (i >> 3));
+  function startStellung() {
+    const b = new Array(64).fill('');
+    const hinten = 'RNBQKBNR';
+    for (let c = 0; c < 8; c++) {
+      b[idx(0, c)] = 'b' + hinten[c]; b[idx(1, c)] = 'bP';
+      b[idx(6, c)] = 'wP'; b[idx(7, c)] = 'w' + hinten[c];
+    }
+    return { b: b, t: 'w', c: 'KQkq', ep: -1, hm: 0, fm: 1 };
+  }
+  const KN = [[-2,-1],[-2,1],[-1,-2],[-1,2],[1,-2],[1,2],[2,-1],[2,1]];
+  const KG = [[-1,-1],[-1,0],[-1,1],[0,-1],[0,1],[1,-1],[1,0],[1,1]];
+  const DIAG = [[-1,-1],[-1,1],[1,-1],[1,1]], GER = [[-1,0],[1,0],[0,-1],[0,1]];
+
+  function angegriffen(s, sq, von) {
+    const r = sq >> 3, c = sq & 7, b = s.b, gegner = von;
+    const dir = von === 'w' ? 1 : -1;   // Bauern von 'von' stehen eine Reihe "hinter" dem Ziel
+    for (const dc of [-1, 1]) {
+      const rr = r + dir, cc = c + dc;
+      if (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && b[idx(rr, cc)] === gegner + 'P') return true;
+    }
+    for (const d of KN) { const rr = r + d[0], cc = c + d[1]; if (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && b[idx(rr, cc)] === gegner + 'N') return true; }
+    for (const d of KG) { const rr = r + d[0], cc = c + d[1]; if (rr >= 0 && rr < 8 && cc >= 0 && cc < 8 && b[idx(rr, cc)] === gegner + 'K') return true; }
+    const strahl = (dirs, typen) => {
+      for (const d of dirs) {
+        let rr = r + d[0], cc = c + d[1];
+        while (rr >= 0 && rr < 8 && cc >= 0 && cc < 8) {
+          const p = b[idx(rr, cc)];
+          if (p) { if (p[0] === gegner && typen.includes(p[1])) return true; break; }
+          rr += d[0]; cc += d[1];
+        }
+      }
+      return false;
+    };
+    return strahl(DIAG, 'BQ') || strahl(GER, 'RQ');
+  }
+  const koenig = (s, col) => s.b.indexOf(col + 'K');
+  const imSchach = (s, col) => { const k = koenig(s, col); return k >= 0 && angegriffen(s, k, col === 'w' ? 'b' : 'w'); };
+
+  function pseudo(s, col) {
+    const mv = [], b = s.b;
+    for (let i = 0; i < 64; i++) {
+      const p = b[i]; if (!p || p[0] !== col) continue;
+      const r = i >> 3, c = i & 7, ty = p[1];
+      if (ty === 'P') {
+        const dir = col === 'w' ? -1 : 1, start = col === 'w' ? 6 : 1, letzte = col === 'w' ? 0 : 7;
+        const add = to => {
+          if ((to >> 3) === letzte) ['Q', 'R', 'B', 'N'].forEach(pr => mv.push({ f: i, t: to, pr: pr }));
+          else mv.push({ f: i, t: to });
+        };
+        const r1 = r + dir;
+        if (r1 >= 0 && r1 < 8) {
+          if (!b[idx(r1, c)]) {
+            add(idx(r1, c));
+            if (r === start && !b[idx(r + 2 * dir, c)]) mv.push({ f: i, t: idx(r + 2 * dir, c) });
+          }
+          for (const dc of [-1, 1]) {
+            const cc = c + dc; if (cc < 0 || cc > 7) continue;
+            const t = idx(r1, cc);
+            if (b[t] && b[t][0] !== col) add(t);
+            else if (t === s.ep) mv.push({ f: i, t: t });
+          }
+        }
+      } else if (ty === 'N' || ty === 'K') {
+        for (const d of (ty === 'N' ? KN : KG)) {
+          const rr = r + d[0], cc = c + d[1];
+          if (rr < 0 || rr > 7 || cc < 0 || cc > 7) continue;
+          const t = idx(rr, cc);
+          if (!b[t] || b[t][0] !== col) mv.push({ f: i, t: t });
+        }
+        if (ty === 'K') {
+          const hr = col === 'w' ? 7 : 0, gegner = col === 'w' ? 'b' : 'w';
+          if (i === idx(hr, 4) && !angegriffen(s, i, gegner)) {
+            const kk = col === 'w' ? 'K' : 'k', qq = col === 'w' ? 'Q' : 'q';
+            if (s.c.includes(kk) && !b[idx(hr, 5)] && !b[idx(hr, 6)] && b[idx(hr, 7)] === col + 'R' &&
+                !angegriffen(s, idx(hr, 5), gegner)) mv.push({ f: i, t: idx(hr, 6) });
+            if (s.c.includes(qq) && !b[idx(hr, 3)] && !b[idx(hr, 2)] && !b[idx(hr, 1)] && b[idx(hr, 0)] === col + 'R' &&
+                !angegriffen(s, idx(hr, 3), gegner)) mv.push({ f: i, t: idx(hr, 2) });
+          }
+        }
+      } else {
+        const dirs = ty === 'B' ? DIAG : ty === 'R' ? GER : DIAG.concat(GER);
+        for (const d of dirs) {
+          let rr = r + d[0], cc = c + d[1];
+          while (rr >= 0 && rr < 8 && cc >= 0 && cc < 8) {
+            const t = idx(rr, cc);
+            if (!b[t]) mv.push({ f: i, t: t });
+            else { if (b[t][0] !== col) mv.push({ f: i, t: t }); break; }
+            rr += d[0]; cc += d[1];
+          }
+        }
+      }
+    }
+    return mv;
+  }
+  function ziehe(s, m) {
+    const b = s.b.slice(), p = b[m.f], col = p[0], ty = p[1];
+    const schlag = !!b[m.t] || (ty === 'P' && m.t === s.ep);
+    let ep = -1, c = s.c;
+    if (ty === 'P' && m.t === s.ep) b[idx(m.f >> 3, m.t & 7)] = '';
+    if (ty === 'P' && Math.abs((m.t >> 3) - (m.f >> 3)) === 2) ep = idx(((m.t >> 3) + (m.f >> 3)) / 2, m.f & 7);
+    b[m.t] = m.pr ? col + m.pr : p; b[m.f] = '';
+    if (ty === 'K' && Math.abs((m.t & 7) - (m.f & 7)) === 2) {
+      const hr = m.f >> 3;
+      if ((m.t & 7) === 6) { b[idx(hr, 5)] = b[idx(hr, 7)]; b[idx(hr, 7)] = ''; }
+      else { b[idx(hr, 3)] = b[idx(hr, 0)]; b[idx(hr, 0)] = ''; }
+    }
+    const weg = ch => { c = c.replace(ch, ''); };
+    if (ty === 'K') { if (col === 'w') { weg('K'); weg('Q'); } else { weg('k'); weg('q'); } }
+    [[idx(7, 0), 'Q'], [idx(7, 7), 'K'], [idx(0, 0), 'q'], [idx(0, 7), 'k']].forEach(x => { if (m.f === x[0] || m.t === x[0]) weg(x[1]); });
+    return { b: b, t: col === 'w' ? 'b' : 'w', c: c, ep: ep, hm: (ty === 'P' || schlag) ? 0 : s.hm + 1, fm: s.fm + (col === 'b' ? 1 : 0) };
+  }
+  function legal(s) {
+    return pseudo(s, s.t).filter(m => !imSchach(ziehe(s, m), s.t));
+  }
+  const posKey = s => s.b.map(x => x || '.').join(',') + s.t + s.c + (s.ep >= 0 ? s.ep : '');
+  function zuWenig(s) {
+    const rest = s.b.filter(x => x && x[1] !== 'K');
+    if (!rest.length) return true;
+    if (rest.length === 1 && 'BN'.includes(rest[0][1])) return true;
+    return false;
+  }
+  function notation(s, m, danach, zuege) {
+    const p = s.b[m.f], ty = p[1];
+    if (ty === 'K' && Math.abs((m.t & 7) - (m.f & 7)) === 2) return ((m.t & 7) === 6 ? 'O-O' : 'O-O-O') + danach;
+    const schlag = !!s.b[m.t] || (ty === 'P' && m.t === s.ep);
+    return BUCH[ty] + feldName(m.f) + (schlag ? 'x' : '–') + feldName(m.t) + (m.pr ? '=' + BUCH[m.pr] : '') + danach;
+  }
+
+  window.Schach = { startStellung: startStellung, legal: legal, ziehe: ziehe };
+
+  /* ================= Partie ================= */
+  const Sp = { aktiv: false };
+  let G = null;   // { s, moves:[{f,t,pr}], text:[], keys:[], weiss, schwarz, ich:'w'|'b', ende:null|{text}, angebot:null }
+  const V = { sel: -1, ziele: [], promoWahl: null, aufWarte: false, remWarte: false };
+  
+  function spielStoppen() { G = null; Sp.aktiv = false; V.sel = -1; V.ziele = []; }
+
+  function neuePartie(weissSid, spieler) {
+    const s = startStellung();
+    G = {
+      s: s, moves: [], text: [], keys: [posKey(s)], weiss: weissSid, spieler: spieler, ende: null, angebot: null, letzt: null,
+      ich: weissSid === Rm.sid ? 'w' : 'b'
+    };
+    Sp.aktiv = true;
+    V.sel = -1; V.ziele = [];
+  }
+  function starten() {
+    if (Rm.leute.length !== 2) return;
+    const sp = Rm.leute.map(p => ({ sid: p.sid, name: p.name }));
+    const w = sp[Math.floor(Math.random() * 2)].sid;
+    sendeRaum('start', { o: sp, w: w });
+    beginne(sp, w);
+  }
+  function beginne(sp, w) {
+    neuePartie(w, sp);
+    $('raumKopf').textContent = 'Raum ' + Rm.code;
+    zeigeSeite('spiel');
+    zeigeSpiel();
+  }
+  const nameVon = sid => { const p = G && G.spieler.find(x => x.sid === sid); return p ? p.name : '?'; };
+  const gegnerSid = () => G.spieler.find(p => p.sid !== Rm.sid).sid;
+
+  // Zug anwenden (auf beiden Seiten gleich); liefert false, wenn er nicht erlaubt ist
+  function anwenden(m) {
+    if (!G || G.ende) return false;
+    const ok = legal(G.s).find(x => x.f === m.f && x.t === m.t && (x.pr || '') === (m.pr || ''));
+    if (!ok) return false;
+    const vor = G.s, nach = ziehe(vor, ok);
+    G.moves.push({ f: ok.f, t: ok.t, pr: ok.pr || '' });
+    G.s = nach; G.letzt = [ok.f, ok.t]; G.angebot = null;
+    G.keys.push(posKey(nach));
+    const gl = legal(nach), chk = imSchach(nach, nach.t);
+    const danach = !gl.length && chk ? '#' : chk ? '+' : '';
+    G.text.push(notation(vor, ok, danach));
+    // Ende?
+    const wer = vor.t;   // wer hat gezogen
+    if (!gl.length) {
+      if (chk) beendet('Schachmatt – ' + nameVon(wer === 'w' ? G.weiss : G.spieler.find(p => p.sid !== G.weiss).sid) + ' gewinnt.', wer);
+      else beendet('Patt – Remis.', '');
+    } else if (zuWenig(nach)) beendet('Remis: zu wenig Material.', '');
+    else if (nach.hm >= 100) beendet('Remis: 50 Züge ohne Schlag oder Bauernzug.', '');
+    else if (G.keys.filter(k => k === G.keys[G.keys.length - 1]).length >= 3) beendet('Remis: dreimalige Stellungswiederholung.', '');
+    return true;
+  }
+  function beendet(text, sieger) { G.ende = { text: text, sieger: sieger }; G.angebot = null; }
+
+  /* ----- Nachrichten ----- */
+  function empfange(m) {
+    switch (m.t) {
+      case 'start':
+        if (seite === 'lobby' || seite === 'ende') beginne((m.o || []).map(p => ({ sid: String(p.sid), name: String(p.name) })), String(m.w));
+        break;
+      case 'mv':
+        if (!G || G.ende) break;
+        if (m.n !== G.moves.length || G.s.t === G.ich) { sendeRaum('sync', {}); break; }
+        if (!anwenden({ f: +m.f, t: +m.t, pr: String(m.pr || '') })) sendeRaum('sync', {});
+        V.sel = -1; V.ziele = []; zeigeSpiel();
+        break;
+      case 'sync': if (G) sendeRaum('full', { mv: G.moves, e: G.ende, w: G.weiss }); break;
+      case 'full':
+        if (G && Array.isArray(m.mv) && m.mv.length > G.moves.length && String(m.w) === G.weiss) {
+          const sp = G.spieler;
+          neuePartie(G.weiss, sp);
+          m.mv.forEach(x => anwenden({ f: +x.f, t: +x.t, pr: String(x.pr || '') }));
+          if (m.e && !G.ende) G.ende = m.e;
+          zeigeSpiel();
+        }
+        break;
+      case 'aufgabe': if (G && !G.ende) { beendet(nameVon(m.f) + ' gibt auf – du gewinnst.', G.ich === 'w' ? 'w' : 'b'); zeigeSpiel(); } break;
+      case 'remis': if (G && !G.ende) { G.angebot = m.f; zeigeSpiel(); } break;
+      case 'remisJa': if (G && !G.ende && G.angebot === Rm.sid) { beendet('Remis vereinbart.', ''); zeigeSpiel(); } break;
+      case 'remisNein': if (G) { G.angebot = null; G.abgelehnt = true; zeigeSpiel(); } break;
+    }
+  }
+
+  /* ----- Gegner weg: nur ein Hinweis, kein automatischer Sieg (unbegrenzt Bedenkzeit) ----- */
+  function pruefeGegner() {
+    if (!G || !Sp.aktiv || G.ende) return;
+    const alt = !!G.gegnerWeg;
+    G.gegnerWeg = !Rm.leute.some(p => p.sid !== Rm.sid);
+    if (alt !== G.gegnerWeg) zeigeSpiel();
+  }
+
+  /* ================= Anzeige ================= */
+  function spielerZeile(el, col) {
+    const sid = col === 'w' ? G.weiss : G.spieler.find(p => p.sid !== G.weiss).sid;
+    el.className = 'spielerzeile' + (!G.ende && G.s.t === col ? ' dran' : '');
+    el.innerHTML = '<span><i class="farbe ' + col + '"></i><span class="nm"></span></span><span class="st"></span>';
+    el.querySelector('.nm').textContent = nameVon(sid) + (sid === Rm.sid ? ' (du)' : '') + ' – ' + (col === 'w' ? 'Weiß' : 'Schwarz');
+    el.querySelector('.st').textContent = !G.ende && G.s.t === col ? (imSchach(G.s, col) ? 'Schach!' : 'am Zug') : '';
+  }
+  function zeigeSpiel() {
+    if (!G || seite !== 'spiel') return;
+    const unten = G.ich, oben = unten === 'w' ? 'b' : 'w';
+    spielerZeile($('zeileOben'), oben); spielerZeile($('zeileUnten'), unten);
+    const box = $('brett'); box.innerHTML = '';
+    const kingChk = imSchach(G.s, G.s.t) ? koenig(G.s, G.s.t) : -1;
+    for (let vr = 0; vr < 8; vr++) for (let vc = 0; vc < 8; vc++) {
+      const r = unten === 'w' ? vr : 7 - vr, c = unten === 'w' ? vc : 7 - vc, i = idx(r, c);
+      const f = document.createElement('div');
+      f.dataset.i = i;
+      f.className = 'f ' + ((r + c) % 2 ? 'dunkel' : 'hell') +
+        (G.letzt && G.letzt.includes(i) ? ' letzt' : '') + (V.sel === i ? ' gewaehlt' : '') + (i === kingChk ? ' schach' : '') +
+        (V.ziele.includes(i) ? ' ziel' + (G.s.b[i] || (G.s.b[V.sel] && G.s.b[V.sel][1] === 'P' && i === G.s.ep) ? ' beute' : '') : '');
+      if (vc === 0) { const k = document.createElement('span'); k.className = 'koord zeile'; k.textContent = 8 - r; f.appendChild(k); }
+      if (vr === 7) { const k = document.createElement('span'); k.className = 'koord spalte'; k.textContent = 'abcdefgh'[c]; f.appendChild(k); }
+      const p = G.s.b[i];
+      if (p) { const e = document.createElement('span'); e.className = 'p ' + p[0]; e.textContent = glyph(p[1]); f.appendChild(e); }
+      box.appendChild(f);
+    }
+    // Hinweis
+    let t;
+    if (G.ende) t = G.ende.text;
+    else if (G.s.t === G.ich) t = 'Du bist dran.' + (imSchach(G.s, G.ich) ? ' Dein König steht im Schach!' : '');
+    else t = nameVon(gegnerSid()) + ' ist am Zug.';
+    if (G.abgelehnt && !G.ende) t += ' (Remis-Angebot abgelehnt)';
+    if (G.gegnerWeg && !G.ende) t += ' Dein Gegner ist gerade nicht verbunden – du kannst warten oder die Partie verlassen.';
+    $('hinweis').textContent = t;
+    // Angebot
+    const ang = $('angebot');
+    if (G.angebot && G.angebot !== Rm.sid && !G.ende) {
+      ang.hidden = false; ang.innerHTML = '';
+      const p = document.createElement('div'); p.textContent = nameVon(G.angebot) + ' bietet Remis an.'; ang.appendChild(p);
+      const k = document.createElement('div'); k.className = 'knoepfe';
+      const ja = document.createElement('button'); ja.type = 'button'; ja.className = 'btn'; ja.textContent = 'Annehmen';
+      const nein = document.createElement('button'); nein.type = 'button'; nein.className = 'btn hell'; nein.textContent = 'Ablehnen';
+      ja.onclick = function () { sendeRaum('remisJa', {}); beendet('Remis vereinbart.', ''); zeigeSpiel(); };
+      nein.onclick = function () { sendeRaum('remisNein', {}); G.angebot = null; zeigeSpiel(); };
+      k.appendChild(ja); k.appendChild(nein); ang.appendChild(k);
+    } else ang.hidden = true;
+    // Ende-Banner
+    const eb = $('endeBanner');
+    if (G.ende) {
+      eb.hidden = false; eb.innerHTML = '';
+      const p = document.createElement('div'); p.innerHTML = '<b>Partie beendet</b>'; eb.appendChild(p);
+      const b = document.createElement('button'); b.type = 'button'; b.className = 'btn'; b.textContent = 'Zur Lobby';
+      b.onclick = function () { spielStoppen(); zeigeSeite('lobby'); zeigeLobby(); };
+      eb.appendChild(b);
+    } else eb.hidden = true;
+    $('btnRemis').disabled = !!G.ende || G.angebot === Rm.sid || G.moves.length < 2;
+    $('btnRemis').textContent = G.angebot === Rm.sid ? 'Angebot gesendet' : (V.remWarte ? 'Wirklich?' : 'Remis anbieten');
+    $('btnAufgeben').disabled = !!G.ende;
+    $('btnAufgeben').textContent = V.aufWarte ? 'Wirklich aufgeben?' : 'Aufgeben';
+    // Zugliste
+    const z = $('zuege'); z.innerHTML = '';
+    for (let i = 0; i < G.text.length; i += 2) {
+      const d = document.createElement('div');
+      d.innerHTML = '<b>' + (i / 2 + 1) + '.</b> <span></span><span></span>';
+      d.children[1].textContent = G.text[i]; d.children[2].textContent = G.text[i + 1] || '';
+      z.appendChild(d);
+    }
+    z.scrollTop = z.scrollHeight;
+  }
+
+  /* ================= Bedienung ================= */
+  function sendeZug(m) {
+    const n = G.moves.length;
+    if (!anwenden(m)) return;
+    sendeRaum('mv', { f: m.f, t: m.t, pr: m.pr || '', n: n });
+    V.sel = -1; V.ziele = [];
+    zeigeSpiel();
+  }
+  function brettKlick(e) {
+    const f = e.target.closest('.f'); if (!f || !G || G.ende) return;
+    const i = +f.dataset.i;
+    if (G.s.t !== G.ich) return;
+    const p = G.s.b[i];
+    if (V.sel >= 0 && V.ziele.includes(i)) {
+      const ziehende = G.s.b[V.sel];
+      if (ziehende[1] === 'P' && ((i >> 3) === 0 || (i >> 3) === 7)) { V.promoWahl = { f: V.sel, t: i }; $('ovPromo').hidden = false; return; }
+      sendeZug({ f: V.sel, t: i });
+      return;
+    }
+    if (p && p[0] === G.ich && V.sel !== i) {
+      V.sel = i; V.ziele = legal(G.s).filter(m => m.f === i).map(m => m.t);
+    } else { V.sel = -1; V.ziele = []; }
+    zeigeSpiel();
+  }
+  function aufgeben() {
+    if (!G || G.ende) return;
+    if (!V.aufWarte) { V.aufWarte = true; zeigeSpiel(); setTimeout(function () { V.aufWarte = false; zeigeSpiel(); }, 3000); return; }
+    V.aufWarte = false;
+    sendeRaum('aufgabe', {});
+    beendet('Du hast aufgegeben.', G.ich === 'w' ? 'b' : 'w'); zeigeSpiel();
+  }
+  function remisAnbieten() {
+    if (!G || G.ende || G.angebot) return;
+    if (!V.remWarte) { V.remWarte = true; zeigeSpiel(); setTimeout(function () { V.remWarte = false; zeigeSpiel(); }, 3000); return; }
+    V.remWarte = false; G.angebot = Rm.sid; G.abgelehnt = false;
+    sendeRaum('remis', {}); zeigeSpiel();
+  }
+  let verlWarte = false;
+  function verlassenKlick() {
+    if (G && !G.ende && !verlWarte) { verlWarte = true; $('btnVerlassen').textContent = 'Wirklich?'; setTimeout(function () { verlWarte = false; $('btnVerlassen').textContent = 'Verlassen'; }, 3000); return; }
+    verlWarte = false; $('btnVerlassen').textContent = 'Verlassen';
+    spielStoppen(); zeigeSeite('lobby'); zeigeLobby();
+  }
+
+  function init() {
+    const pw = $('promoWahl');
+    ['Q', 'R', 'B', 'N'].forEach(t => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = glyph(t);
+      b.addEventListener('click', function () {
+        $('ovPromo').hidden = true;
+        if (V.promoWahl) { const m = V.promoWahl; V.promoWahl = null; sendeZug({ f: m.f, t: m.t, pr: t }); }
+      });
+      pw.appendChild(b);
+    });
+    $('btnPromoAb').addEventListener('click', function () { $('ovPromo').hidden = true; V.promoWahl = null; });
+    const regeln = () => { $('ovRegeln').hidden = false; };
+    ['btnRegeln1', 'btnRegeln2', 'btnRegeln3'].forEach(id => $(id).addEventListener('click', regeln));
+    $('btnRegelnZu').addEventListener('click', () => { $('ovRegeln').hidden = true; });
+    $('btnLogin').addEventListener('click', anmelden);
+    $('loginPw').addEventListener('keydown', e => { if (e.key === 'Enter') anmelden(); });
+    $('loginMail').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginPw').focus(); });
+    $('btnAbmelden').addEventListener('click', abmelden);
+    $('btnRaumNeu').addEventListener('click', raumErstellen);
+    $('btnBeitreten').addEventListener('click', () => beitreten($('codeEin').value));
+    $('codeEin').addEventListener('keydown', e => { if (e.key === 'Enter') beitreten($('codeEin').value); });
+    $('btnNameOk').addEventListener('click', () => nameFertig(true));
+    $('btnNameZurueck').addEventListener('click', () => nameFertig(false));
+    $('nameEin').addEventListener('keydown', e => { if (e.key === 'Enter') nameFertig(true); });
+    $('btnStarten').addEventListener('click', starten);
+    $('btnEinladen').addEventListener('click', einladen);
+    $('btnRaeume').addEventListener('click', () => { kanalSchliessen(); spielStoppen(); zeigeSeite('raum'); raeumeAnzeigen(); });
+    $('brett').addEventListener('click', brettKlick);
+    $('btnAufgeben').addEventListener('click', aufgeben);
+    $('btnRemis').addEventListener('click', remisAnbieten);
+    $('btnVerlassen').addEventListener('click', verlassenKlick);
+    zeigeSeite('login');
+    if (!konfiguriert()) {
+      $('loginLaden').hidden = true;
+      loginMeldung('config.js fehlt oder ist nicht ausgefüllt (Project URL und publishable Key eintragen).');
+      return;
+    }
+    sitzungPruefen();
+  }
+  init();
+})();
+</script>
+</body>
+</html>

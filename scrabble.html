@@ -1,0 +1,1214 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Wordalubadubdub</title>
+<style>
+  * { box-sizing: border-box; }
+  :root {
+    --radius: 0; /* Eckenrundung: 0 = eckig. Zum Runden z. B. 8px eintragen */
+    --bg: #f4f5f7; --panel: #bbc984; --gold: #ddb02a; --gold-dunkel: #b98f12; --text: #222; --hover: #eef3ff;
+    --fehler: #a00; --feld: #e3e5e8; --stein: #f6e7b4; --stein-rand: #b99a3a; --brett: #cdd9a0;
+    --w3: #c0392b; --w2: #eaa79d; --b3: #2f6db5; --b2: #9cc6ea;
+  }
+  html { -webkit-text-size-adjust: 100%; }
+  body { font-family: system-ui, sans-serif; margin: 0; padding: 12px; background: var(--bg); color: var(--text); }
+  [hidden] { display: none !important; }
+  .seite { max-width: 720px; margin: 0 auto; }
+  .box { background: var(--panel); border-radius: var(--radius); padding: 18px; box-shadow: 0 2px 8px rgba(0,0,0,.1); }
+  .schmal { max-width: 420px; margin: 24px auto; }
+  h1 { font-size: 1.3rem; margin: 0 0 12px; text-align: center; }
+  h2 { font-size: 1.05rem; margin: 0 0 8px; }
+  p { margin: 0 0 10px; }
+  .kopfzeile { display: flex; justify-content: space-between; align-items: center; gap: 8px; max-width: 720px; margin: 0 auto 10px; }
+  .btn, a.btn {
+    display: inline-block; border: none; background: var(--gold); color: #fff; border-radius: var(--radius);
+    padding: 10px 14px; font: inherit; font-size: 1rem; cursor: pointer; text-decoration: none; text-align: center;
+  }
+  .btn:hover { background: var(--gold-dunkel); }
+  .btn:disabled { opacity: .45; cursor: default; }
+  .btn.klein { padding: 6px 10px; font-size: .85rem; }
+  .btn.voll { width: 100%; }
+  .btn.hell { background: #fff; color: var(--text); border: 1px solid var(--feld); }
+  .btn.hell:hover { background: var(--hover); }
+  input[type=text], input[type=password] {
+    width: 100%; padding: 10px; margin-bottom: 10px; border: 1px solid var(--feld); border-radius: var(--radius); font: inherit; font-size: 1rem; background: #fff;
+  }
+  .meldung { color: var(--fehler); font-size: .9rem; min-height: 1.2em; margin-top: 10px; }
+  .meldung.ok { color: #333; }
+  .reihe { display: flex; gap: 8px; align-items: stretch; margin-bottom: 10px; }
+  .reihe input { margin: 0; flex: 1; min-width: 0; }
+  .trenner { font-weight: 600; font-size: .85rem; margin: 14px 0 6px; }
+  .raumliste { display: flex; flex-direction: column; gap: 6px; }
+  .chips { display: flex; flex-wrap: wrap; gap: 6px; margin: 8px 0 12px; }
+  .chip { background: #fff; border-radius: var(--radius); padding: 5px 12px; font-size: .9rem; border: 1px solid var(--feld); }
+  .chip.ich { border-color: var(--gold); font-weight: 600; }
+  .klein-text { font-size: .85rem; color: #333; }
+
+  /* ----- Spielseite ----- */
+  #seiteSpiel { max-width: 640px; }
+  .punkte { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .pkarte { flex: 1 1 110px; background: var(--panel); border-radius: var(--radius); padding: 6px 10px; border: 2px solid transparent; min-width: 0; }
+  .pkarte.dran { border-color: var(--gold); background: #d6e09f; }
+  .pkarte .n { font-size: .85rem; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+  .pkarte .p { font-size: 1.3rem; font-weight: 700; line-height: 1.1; }
+  .pkarte .s { font-size: .72rem; color: #333; }
+  #hinweis { background: var(--panel); border-radius: var(--radius); padding: 8px 12px; margin-bottom: 8px; font-size: .95rem; min-height: 2.4em; }
+  #hinweis b { color: #5b4500; }
+  #brettWrap { container-type: inline-size; width: 100%; margin-bottom: 8px; }
+  #brett {
+    display: grid; grid-template-columns: repeat(15, 1fr); gap: 1px; background: #8a9a5b; padding: 2px; border-radius: var(--radius);
+    width: 100%; aspect-ratio: 1; user-select: none; -webkit-user-select: none; touch-action: manipulation;
+  }
+  .z { position: relative; background: var(--brett); display: flex; align-items: center; justify-content: center; font-size: 4.2cqw; font-weight: 700; color: #fff; min-width: 0; overflow: hidden; border-radius: var(--radius); }
+  .z.w3 { background: var(--w3); } .z.w2 { background: var(--w2); color: #7a2a20; }
+  .z.b3 { background: var(--b3); } .z.b2 { background: var(--b2); color: #1d4a7a; }
+  .z.mitte { font-size: 6cqw; }
+  .z .prem { font-size: 2.6cqw; letter-spacing: -.02em; }
+  .z.leer { cursor: pointer; }
+  .stein, .st {
+    background: var(--stein); color: #2b2100; border: 1px solid var(--stein-rand); border-radius: var(--radius);
+    display: flex; align-items: center; justify-content: center; position: relative; font-weight: 700;
+  }
+  .z .stein { position: absolute; inset: 0; border-radius: var(--radius); font-size: 5cqw; }
+  .stein .w { position: absolute; right: 8%; bottom: 2%; font-size: 2.3cqw; font-weight: 600; }
+  .stein.blank { color: #8a4a00; }
+  .stein.blank::after { content: ''; position: absolute; inset: 2px; border: 1px dashed #b99a3a; border-radius: var(--radius); }
+  .stein.letzt { box-shadow: 0 0 0 2px var(--gold) inset; background: #ffefae; }
+  .stein.pend { background: #fff3c4; border: 2px solid var(--gold); cursor: pointer; }
+  #ablage { display: flex; gap: 6px; justify-content: center; flex-wrap: wrap; margin: 4px 0 10px; min-height: 52px; }
+  .st { width: 44px; height: 48px; font-size: 1.5rem; cursor: pointer; box-shadow: 0 2px 0 var(--stein-rand); }
+  .st .w { position: absolute; right: 4px; bottom: 2px; font-size: .62rem; font-weight: 600; }
+  .st.sel { outline: 3px solid var(--gold); transform: translateY(-4px); }
+  .st.weg { visibility: hidden; }
+  .st.tausch { outline: 3px solid var(--fehler); transform: translateY(-4px); }
+  .st.blank { color: #8a4a00; }
+  .knoepfe { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 8px; }
+  .knoepfe .btn { flex: 1 1 auto; padding: 9px 10px; font-size: .95rem; }
+  #vorschau { font-size: .9rem; min-height: 1.3em; margin-bottom: 6px; text-align: center; }
+  #vorschau.schlecht { color: #555; }
+  #voteBox { background: #fff; border: 2px solid var(--gold); border-radius: var(--radius); padding: 10px; margin-bottom: 8px; }
+  #voteBox .knoepfe { margin: 8px 0 0; }
+  #log { background: #fff; border-radius: var(--radius); padding: 8px 12px; max-height: 150px; overflow: auto; font-size: .85rem; border: 1px solid var(--feld); }
+  #log div { padding: 2px 0; border-bottom: 1px solid #f0f0f0; }
+  .legende { display: flex; gap: 8px; flex-wrap: wrap; font-size: .72rem; margin: 6px 0; justify-content: center; }
+  .legende span { padding: 1px 6px; border-radius: var(--radius); color: #fff; }
+  .legende .w2, .legende .b2 { color: #333; }
+  .legende .w3 { background: var(--w3); } .legende .w2 { background: var(--w2); } .legende .b3 { background: var(--b3); } .legende .b2 { background: var(--b2); }
+
+  /* ----- Overlays ----- */
+  .overlay { position: fixed; inset: 0; background: rgba(0,0,0,.45); display: flex; align-items: center; justify-content: center; padding: 14px; z-index: 20; }
+  .overlay .box { max-width: 460px; width: 100%; max-height: 90vh; overflow: auto; background: #f1f5e0; }
+  .buchstaben { display: grid; grid-template-columns: repeat(7, 1fr); gap: 6px; margin: 10px 0; }
+  .buchstaben button { padding: 10px 0; font-size: 1.1rem; font-weight: 700; border: 1px solid var(--stein-rand); background: var(--stein); border-radius: var(--radius); cursor: pointer; }
+  .buchstaben button:hover { background: #ffefae; }
+  .regeln li { margin-bottom: 6px; }
+  .regeln ul { padding-left: 18px; margin: 0 0 10px; }
+  ol.rang { padding-left: 0; list-style: none; margin: 0 0 14px; }
+  ol.rang li { display: flex; justify-content: space-between; gap: 8px; background: #fff; border-radius: var(--radius); padding: 10px 12px; margin-bottom: 6px; }
+  ol.rang li.erster { border: 2px solid var(--gold); font-weight: 700; }
+  #fehlerbox { position: fixed; left: 8px; right: 8px; bottom: 8px; background: #fff0f0; border: 1px solid var(--fehler); color: var(--fehler); padding: 8px; border-radius: var(--radius); z-index: 30; font-size: .8rem; }
+</style>
+</head>
+<body>
+<div id="fehlerbox" hidden></div>
+
+<!-- Anmeldung -->
+<section class="seite" id="seiteLogin" hidden>
+  <div class="box schmal">
+    <h1>Wordalubadubdub</h1>
+    <p class="klein-text" id="loginHinweis"></p>
+    <p id="loginLaden">Prüfe Anmeldung …</p>
+    <div id="loginForm" hidden>
+      <input id="loginMail" type="text" inputmode="email" autocomplete="username" autocapitalize="none" autocorrect="off" spellcheck="false" placeholder="E-Mail">
+      <input id="loginPw" type="password" autocomplete="current-password" placeholder="Passwort">
+      <button class="btn voll" id="btnLogin" type="button">Anmelden</button>
+    </div>
+    <p class="meldung" id="loginStatus" aria-live="polite"></p>
+    <p style="text-align:center;margin:8px 0 0"><a href="index.html">← Zum Menü</a></p>
+  </div>
+</section>
+
+<!-- Räume -->
+<section class="seite" id="seiteRaum" hidden>
+  <div class="box schmal">
+    <h1>Wordalubadubdub</h1>
+    <p class="klein-text" id="angemeldet"></p>
+    <button class="btn voll" id="btnRaumNeu" type="button">Neuen Raum erstellen</button>
+    <div class="trenner">Mit Code beitreten</div>
+    <div class="reihe">
+      <input id="codeEin" type="text" maxlength="8" placeholder="CODE" autocomplete="off" autocapitalize="characters" spellcheck="false">
+      <button class="btn" id="btnBeitreten" type="button">Beitreten</button>
+    </div>
+    <div class="trenner" id="listeTitel" hidden>Meine Räume</div>
+    <div class="raumliste" id="raumListe"></div>
+    <p class="meldung" id="raumStatus" aria-live="polite"></p>
+    <div class="reihe" style="margin-top:14px">
+      <a class="btn hell" href="index.html" style="flex:1">← Menü</a>
+      <button class="btn hell" id="btnRegeln1" type="button" style="flex:1">Regeln</button>
+      <button class="btn hell" id="btnAbmelden" type="button" style="flex:1">Abmelden</button>
+    </div>
+  </div>
+</section>
+
+<!-- Alter Ego -->
+<section class="seite" id="seiteName" hidden>
+  <div class="box schmal">
+    <h1>Dein Spielname</h1>
+    <p class="klein-text">Wähle ein Alter Ego (Fantasiename). Bitte <b>keine Klarnamen</b> und keine persönlichen Angaben verwenden – der Name ist für alle im Raum sichtbar.</p>
+    <input id="nameEin" type="text" maxlength="20" placeholder="z. B. Pinguin42" autocomplete="off" autocapitalize="off" spellcheck="false" enterkeyhint="done">
+    <div class="reihe">
+      <button class="btn hell" id="btnNameZurueck" type="button">← Zurück</button>
+      <button class="btn" id="btnNameOk" type="button" style="flex:1">Weiter zur Lobby</button>
+    </div>
+    <p class="meldung" id="nameStatus" aria-live="polite"></p>
+  </div>
+</section>
+
+<!-- Lobby -->
+<section class="seite" id="seiteLobby" hidden>
+  <div class="box schmal">
+    <h1>Lobby</h1>
+    <p class="klein-text" id="lobbyInfo"></p>
+    <div class="chips" id="spielerListe"></div>
+    <p class="klein-text" id="dictInfo"></p>
+    <button class="btn voll" id="btnStarten" type="button">Spiel starten</button>
+    <p class="meldung" id="lobbyHinweis" aria-live="polite"></p>
+    <div class="reihe" style="margin-top:10px">
+      <button class="btn hell" id="btnEinladen" type="button" style="flex:1">Einladen</button>
+      <button class="btn hell" id="btnRegeln2" type="button" style="flex:1">Regeln</button>
+      <button class="btn hell" id="btnRaeume" type="button" style="flex:1">Räume</button>
+    </div>
+  </div>
+</section>
+
+<!-- Spiel -->
+<section class="seite" id="seiteSpiel" hidden>
+  <div class="kopfzeile">
+    <button class="btn hell klein" id="btnVerlassen" type="button">Verlassen</button>
+    <span class="klein-text" id="raumKopf"></span>
+    <button class="btn hell klein" id="btnRegeln3" type="button">Regeln</button>
+  </div>
+  <div class="punkte" id="punkte"></div>
+  <div id="hinweis" aria-live="polite"></div>
+  <div id="voteBox" hidden></div>
+  <div id="brettWrap"><div id="brett"></div></div>
+  <div id="vorschau"></div>
+  <div id="ablage"></div>
+  <div class="knoepfe">
+    <button class="btn" id="btnLegen" type="button">Legen</button>
+    <button class="btn hell" id="btnZurueck" type="button">Zurücknehmen</button>
+    <button class="btn hell" id="btnMischen" type="button">Mischen</button>
+  </div>
+  <div class="knoepfe">
+    <button class="btn hell" id="btnTauschen" type="button">Tauschen</button>
+    <button class="btn hell" id="btnPassen" type="button">Passen</button>
+    <button class="btn hell" id="btnAnfechten" type="button">Anfechten</button>
+  </div>
+  <div class="legende"><span class="w3">W3 Wort ×3</span><span class="w2">W2 Wort ×2</span><span class="b3">B3 Buchstabe ×3</span><span class="b2">B2 Buchstabe ×2</span></div>
+  <div id="log" aria-live="polite"></div>
+</section>
+
+<!-- Ende -->
+<section class="seite" id="seiteEnde" hidden>
+  <div class="box schmal">
+    <h1>Spielende</h1>
+    <ol class="rang" id="endeRang"></ol>
+    <p class="klein-text" id="endeInfo"></p>
+    <button class="btn voll" id="btnNochmal" type="button">Zur Lobby</button>
+  </div>
+</section>
+
+<!-- Overlays -->
+<div class="overlay" id="ovBlank" hidden>
+  <div class="box">
+    <h2>Blanko-Stein: Welcher Buchstabe?</h2>
+    <p class="klein-text">Der Buchstabe bleibt danach festgelegt (0 Punkte). Ein ß gibt es nicht – nimm SS.</p>
+    <div class="buchstaben" id="blankWahl"></div>
+    <button class="btn hell voll" id="btnBlankAb" type="button">Abbrechen</button>
+  </div>
+</div>
+<div class="overlay" id="ovRegeln" hidden>
+  <div class="box regeln">
+    <h2>Kurzregeln</h2>
+    <ul>
+      <li>2–4 Spieler, 15×15-Brett, 102 Steine (2 Blanko). Jeder hat 7 Steine.</li>
+      <li>Beginn: Jeder zieht einen Stein, wer dem A am nächsten ist (Blanko zählt zuerst) beginnt. Es geht reihum.</li>
+      <li>Erstes Wort: mindestens 2 Buchstaben, über das Mittelfeld ★ (zählt doppelt).</li>
+      <li>Jeder Zug: Steine in <b>einer</b> Reihe oder Spalte legen, lückenlos, mit Anschluss an liegende Steine. Alle neu entstehenden Wörter müssen gültig sein.</li>
+      <li>Buchstabenfelder (B2/B3) und Wortfelder (W2/W3) zählen nur für neu gelegte Steine. Erst Buchstaben-, dann Wortmultiplikator. Alle 7 Steine gelegt: +50 Bingo-Punkte.</li>
+      <li>Alternativ: Steine tauschen (nur wenn noch mindestens 7 im Beutel) oder passen.</li>
+      <li>Anfechten: Bis der nächste Spieler zieht, kann jeder ein gelegtes Wort anfechten. Ist es ungültig, nimmt der Spieler die Steine zurück und setzt aus. War die Anfechtung falsch, verliert der Anfechtende 5 Punkte.</li>
+      <li>Nicht erlaubt: Abkürzungen, Namen, Vor-/Nachsilben allein, Wörter mit Bindestrich oder Apostroph.</li>
+      <li>Ende: Wer alle Steine los ist (Beutel leer) beendet das Spiel und bekommt die Reststeine der anderen gutgeschrieben, die anderen verlieren sie. Oder alle passen zweimal in Folge.</li>
+    </ul>
+    <button class="btn voll" id="btnRegelnZu" type="button">Schließen</button>
+  </div>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="config.js"></script>
+<script>
+(function () {
+  'use strict';
+  const $ = id => document.getElementById(id);
+  window.addEventListener('error', function (e) {
+    const b = $('fehlerbox'); b.hidden = false; b.textContent = 'Fehler: ' + (e.message || e);
+  });
+
+  /* ================= Spielregeln (reine Funktionen) ================= */
+  const N = 15, MAX_SPIELER = 4, MIN_SPIELER = 2;
+  const WERT = { A:1,B:3,C:4,D:1,E:1,F:4,G:2,H:2,I:1,J:6,K:4,L:2,M:3,N:1,O:2,P:4,Q:10,R:1,S:1,T:1,U:1,V:6,W:3,X:8,Y:10,Z:3,'Ä':6,'Ö':8,'Ü':6 };
+  const ANZ  = { A:5,B:2,C:2,D:4,E:15,F:2,G:3,H:4,I:6,J:1,K:2,L:3,M:4,N:9,O:3,P:1,Q:1,R:6,S:7,T:6,U:6,V:1,W:1,X:1,Y:1,Z:1,'Ä':1,'Ö':1,'Ü':1 };
+  const ALPHABET = 'ABCDEFGHIJKLMNOPQRSTUVWXYZÄÖÜ'.split('');
+  const PR = {};
+  (function () {
+    const setze = (t, l) => l.forEach(p => { PR[p[0] + ',' + p[1]] = t; });
+    setze('w3', [[0,0],[0,7],[0,14],[7,0],[7,14],[14,0],[14,7],[14,14]]);
+    setze('w2', [[1,1],[2,2],[3,3],[4,4],[1,13],[2,12],[3,11],[4,10],[10,4],[11,3],[12,2],[13,1],[10,10],[11,11],[12,12],[13,13],[7,7]]);
+    setze('b3', [[5,1],[5,5],[5,9],[5,13],[9,1],[9,5],[9,9],[9,13],[1,5],[1,9],[13,5],[13,9]]);
+    setze('b2', [[0,3],[0,11],[2,6],[2,8],[3,0],[3,7],[3,14],[6,2],[6,6],[6,8],[6,12],[7,3],[7,11],[8,2],[8,6],[8,8],[8,12],[11,0],[11,7],[11,14],[12,6],[12,8],[14,3],[14,11]]);
+  })();
+  const wertVon = ch => (ch && ch === ch.toUpperCase()) ? (WERT[ch] || 0) : 0;   // klein = Blanko = 0
+
+  // brd: Array(225) mit '' (leer), 'A' (normaler Stein) oder 'a' (Blanko als a)
+  // tiles: [{ r, c, l: 'A', b: true|false }]
+  function bewerte(brd, tiles, erster) {
+    if (!tiles.length) return { fehler: 'Lege mindestens einen Stein.' };
+    const neu = new Map();
+    for (const t of tiles) {
+      if (!(t.r >= 0 && t.r < N && t.c >= 0 && t.c < N)) return { fehler: 'Feld außerhalb des Bretts.' };
+      const k = t.r * N + t.c;
+      if (brd[k]) return { fehler: 'Das Feld ist schon belegt.' };
+      if (neu.has(k)) return { fehler: 'Doppelt belegtes Feld.' };
+      neu.set(k, t);
+    }
+    const rows = new Set(tiles.map(t => t.r)), cols = new Set(tiles.map(t => t.c));
+    if (rows.size > 1 && cols.size > 1) return { fehler: 'Alle Steine müssen in einer Reihe oder Spalte liegen.' };
+    const get = (r, c) => {
+      if (r < 0 || c < 0 || r >= N || c >= N) return '';
+      const k = r * N + c;
+      if (neu.has(k)) { const t = neu.get(k); return t.b ? t.l.toLowerCase() : t.l; }
+      return brd[k] || '';
+    };
+    if (tiles.length > 1) {
+      if (rows.size === 1) {
+        const r = tiles[0].r, cs = tiles.map(t => t.c);
+        for (let c = Math.min.apply(null, cs); c <= Math.max.apply(null, cs); c++) if (!get(r, c)) return { fehler: 'Zwischen den Steinen darf keine Lücke sein.' };
+      } else {
+        const c = tiles[0].c, rs = tiles.map(t => t.r);
+        for (let r = Math.min.apply(null, rs); r <= Math.max.apply(null, rs); r++) if (!get(r, c)) return { fehler: 'Zwischen den Steinen darf keine Lücke sein.' };
+      }
+    }
+    const gef = new Map();
+    const wort = (r, c, dr, dc) => {
+      let r0 = r, c0 = c;
+      while (get(r0 - dr, c0 - dc)) { r0 -= dr; c0 -= dc; }
+      const cells = []; let s = '', rr = r0, cc = c0;
+      while (get(rr, cc)) { cells.push([rr, cc]); s += get(rr, cc); rr += dr; cc += dc; }
+      return { w: s, cells: cells };
+    };
+    tiles.forEach(t => {
+      [[0, 1], [1, 0]].forEach(d => {
+        const x = wort(t.r, t.c, d[0], d[1]);
+        if (x.cells.length < 2) return;
+        const key = x.cells[0].join(',') + '|' + d[0];
+        if (!gef.has(key)) gef.set(key, x);
+      });
+    });
+    if (!gef.size) return { fehler: erster ? 'Das erste Wort braucht mindestens 2 Buchstaben.' : 'Es muss ein Wort mit mindestens 2 Buchstaben entstehen.' };
+    if (erster) {
+      if (!neu.has(7 * N + 7)) return { fehler: 'Das erste Wort muss über das Mittelfeld ★ gehen.' };
+    } else if (![...gef.values()].some(x => x.cells.some(p => !neu.has(p[0] * N + p[1])))) {
+      return { fehler: 'Das Wort muss an bereits liegende Steine anschließen.' };
+    }
+    let gesamt = 0; const woerter = [];
+    gef.forEach(x => {
+      let summe = 0, mult = 1;
+      x.cells.forEach(p => {
+        const k = p[0] * N + p[1], ch = get(p[0], p[1]);
+        let v = wertVon(ch);
+        if (neu.has(k)) {
+          const pr = PR[p[0] + ',' + p[1]];
+          if (pr === 'b2') v *= 2; else if (pr === 'b3') v *= 3;
+          else if (pr === 'w2') mult *= 2; else if (pr === 'w3') mult *= 3;
+        }
+        summe += v;
+      });
+      const pts = summe * mult;
+      gesamt += pts;
+      woerter.push({ w: x.w.toUpperCase(), p: pts });
+    });
+    const bingo = tiles.length === 7;
+    if (bingo) gesamt += 50;
+    return { ok: true, woerter: woerter, punkte: gesamt, bingo: bingo };
+  }
+  window.Scrabble = { bewerte: bewerte, PR: PR, WERT: WERT, ANZ: ANZ };
+
+  function neuerBeutel() {
+    const b = [];
+    Object.keys(ANZ).forEach(l => { for (let i = 0; i < ANZ[l]; i++) b.push(l); });
+    b.push('*', '*');
+    return mischen(b);
+  }
+  function mischen(a) {
+    for (let i = a.length - 1; i > 0; i--) { const j = Math.floor(Math.random() * (i + 1)); const t = a[i]; a[i] = a[j]; a[j] = t; }
+    return a;
+  }
+  const restWert = rack => rack.reduce((s, l) => s + (l === '*' ? 0 : (WERT[l] || 0)), 0);
+  const ziehKey = l => l === '*' ? 0 : ({ 'Ä': 1.5, 'Ö': 15.5, 'Ü': 21.5 }[l] || (l.charCodeAt(0) - 64));
+
+  /* ================= Verbindung / Räume ================= */
+  const CODE_ZEICHEN = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  const NAME_KEY = 'scrabble-name-v1';
+  const rid = () => Math.random().toString(36).slice(2, 12);
+  const Rm = { db: null, user: null, code: '', sid: rid(), name: 'Gast', ch: null, joined: false, leute: [], t: 0, tracked: false, weg: null, auto: '', notiz: '' };
+  const fehlerText = e => (e && e.message) ? e.message : String(e);
+  const leeren = el => { while (el.firstChild) el.removeChild(el.firstChild); };
+  let seite = '';
+  function zeigeSeite(n) {
+    seite = n;
+    ['Login', 'Raum', 'Name', 'Lobby', 'Spiel', 'Ende'].forEach(s => { $('seite' + s).hidden = (s.toLowerCase() !== n); });
+    window.scrollTo(0, 0);
+  }
+  const m0 = /raum=([A-Za-z0-9]{5,8})/.exec(location.hash || '');
+  if (m0) Rm.auto = m0[1].toUpperCase();
+
+  function konfiguriert() {
+    return typeof window.supabase !== 'undefined' && window.supabase && typeof window.supabase.createClient === 'function' &&
+      typeof window.SUPABASE_URL === 'string' && /^https:\/\//.test(window.SUPABASE_URL) &&
+      typeof window.SUPABASE_KEY === 'string' && window.SUPABASE_KEY.length > 10 && window.SUPABASE_KEY.indexOf('DEIN') !== 0;
+  }
+  function db() {
+    // Standard-Speicherschlüssel: gleiche Anmeldung wie im Kalender (kein zweiter Login nötig)
+    if (!Rm.db && konfiguriert()) Rm.db = window.supabase.createClient(window.SUPABASE_URL, window.SUPABASE_KEY, { realtime: { params: { eventsPerSecond: 20 } } });
+    return Rm.db;
+  }
+  const neuerCode = () => { let c = ''; for (let k = 0; k < 6; k++) c += CODE_ZEICHEN.charAt(Math.floor(Math.random() * CODE_ZEICHEN.length)); return c; };
+  const linkFuer = code => location.href.split('#')[0] + '#raum=' + code;
+
+  /* ----- Anmelden ----- */
+  const loginMeldung = t => { $('loginStatus').textContent = t || ''; };
+  function zeigeLoginForm() {
+    $('loginLaden').hidden = true; $('loginForm').hidden = false;
+    $('loginHinweis').textContent = Rm.auto ? 'Einladung zu Raum ' + Rm.auto + '. Melde dich an, um beizutreten.' : '';
+  }
+  async function sitzungPruefen() {
+    try {
+      const r = await db().auth.getSession();
+      if (r && r.data && r.data.session && r.data.session.user) { nachLogin(r.data.session.user); return; }
+    } catch (e) { /* weiter zum Login */ }
+    zeigeLoginForm();
+  }
+  async function anmelden() {
+    const mail = $('loginMail').value.trim(), pw = $('loginPw').value;
+    if (!mail || !pw) { loginMeldung('Bitte E-Mail und Passwort eingeben.'); return; }
+    loginMeldung('Melde an …');
+    try {
+      const r = await db().auth.signInWithPassword({ email: mail, password: pw });
+      if (r.error || !r.data || !r.data.user) { loginMeldung('Anmeldung fehlgeschlagen. Prüfe E-Mail und Passwort.'); return; }
+      $('loginPw').value = ''; loginMeldung('');
+      nachLogin(r.data.user);
+    } catch (e) { loginMeldung('Anmeldung nicht möglich: ' + fehlerText(e)); }
+  }
+  function nachLogin(user) {
+    Rm.user = user;
+    if (Rm.auto) { const c = Rm.auto; Rm.auto = ''; zeigeSeite('raum'); raeumeAnzeigen(); beitreten(c); }
+    else { zeigeSeite('raum'); raeumeAnzeigen(); }
+  }
+  async function abmelden() {
+    kanalSchliessen(); spielStoppen();
+    try { await db().auth.signOut(); } catch (e) { /* egal */ }
+    Rm.user = null; $('loginMail').value = ''; $('loginPw').value = '';
+    zeigeSeite('login'); zeigeLoginForm();
+  }
+
+  /* ----- Räume ----- */
+  const raumNotiz = t => { $('raumStatus').textContent = t || ''; };
+  function raeumeAnzeigen() {
+    $('angemeldet').textContent = Rm.user ? 'Angemeldet als ' + (Rm.user.email || '') : '';
+    raumNotiz(''); ladeRaeume();
+  }
+  async function ladeRaeume() {
+    leeren($('raumListe')); $('listeTitel').hidden = true;
+    if (!Rm.user || !db()) return;
+    try {
+      const r = await db().from('scrabble_members').select('code').order('joined_at', { ascending: false });
+      if (r.error) { raumNotiz('Räume konnten nicht geladen werden: ' + r.error.message + ' (Wurde scrabble-setup.sql ausgeführt?)'); return; }
+      const liste = (r.data || []).slice(0, 12);
+      $('listeTitel').hidden = !liste.length;
+      liste.forEach(row => {
+        const b = document.createElement('button');
+        b.type = 'button'; b.className = 'btn hell'; b.textContent = 'Raum ' + row.code;
+        b.addEventListener('click', () => beitreten(row.code));
+        $('raumListe').appendChild(b);
+      });
+    } catch (e) { raumNotiz('Räume konnten nicht geladen werden: ' + fehlerText(e)); }
+  }
+  async function raumErstellen() {
+    raumNotiz('Erstelle Raum …');
+    try {
+      for (let v = 0; v < 5; v++) {
+        const c = neuerCode();
+        const r = await db().rpc('scrabble_raum_erstellen', { c: c });
+        if (!r.error) { await betreten(c); return; }
+        if (r.error.code !== '23505') { raumNotiz('Raum konnte nicht erstellt werden: ' + r.error.message + ' (Wurde scrabble-setup.sql ausgeführt?)'); return; }
+      }
+      raumNotiz('Raum konnte nicht erstellt werden. Bitte noch einmal versuchen.');
+    } catch (e) { raumNotiz('Raum konnte nicht erstellt werden: ' + fehlerText(e)); }
+  }
+  async function beitreten(code) {
+    const c = String(code || '').toUpperCase().replace(/[^A-Z0-9]/g, '');
+    if (c.length < 5 || c.length > 8) { raumNotiz('Bitte einen gültigen Code eingeben.'); return; }
+    raumNotiz('Trete bei …');
+    try {
+      const r = await db().rpc('scrabble_raum_beitreten', { c: c });
+      if (r.error) { raumNotiz('Beitritt nicht möglich: ' + r.error.message); return; }
+      if (r.data === 'voll') { raumNotiz('Dieser Raum ist voll (höchstens ' + MAX_SPIELER + ' Spieler).'); return; }
+      if (r.data !== true) { raumNotiz('Diesen Raum gibt es nicht. Prüfe den Code.'); return; }
+      await betreten(c);
+    } catch (e) { raumNotiz('Beitritt nicht möglich: ' + fehlerText(e)); }
+  }
+
+  function trackeMich() {
+    if (!Rm.ch) return;
+    if (!Rm.t) Rm.t = Date.now();
+    try { const r = Rm.ch.track({ sid: Rm.sid, name: Rm.name, t: Rm.t }); if (r && r.catch) r.catch(() => {}); Rm.tracked = true; } catch (e) { /* egal */ }
+  }
+  function namenBelegt(n) {
+    if (!Rm.ch) return false;
+    const st = Rm.ch.presenceState(), k = String(n).toLowerCase();
+    return Object.keys(st).some(key => (st[key] || []).some(m => (m.sid || key) !== Rm.sid && String(m.name || '').toLowerCase() === k));
+  }
+  function kanalOeffnen(code) {
+    return new Promise(function (resolve) {
+      const ch = db().channel('scrabble-raum-' + code, { config: { private: true, broadcast: { self: false }, presence: { key: Rm.sid } } });
+      Rm.ch = ch;
+      ch.on('broadcast', { event: 'm' }, function (msg) { if (Rm.ch === ch && msg && msg.payload) empfange(msg.payload); });
+      ch.on('presence', { event: 'sync' }, function () { if (Rm.ch === ch) presenceSync(); });
+      let fertig = false;
+      const ende = ok => { if (!fertig) { fertig = true; clearTimeout(zeit); resolve(ok); } };
+      const zeit = setTimeout(() => ende(false), 8000);
+      ch.subscribe(function (status) {
+        if (Rm.ch !== ch) return;
+        if (status === 'SUBSCRIBED') { Rm.joined = true; ende(true); }
+        else if (status === 'CHANNEL_ERROR' || status === 'TIMED_OUT' || status === 'CLOSED') { Rm.joined = false; ende(false); }
+      });
+    });
+  }
+  function kanalSchliessen() {
+    clearTimeout(Rm.weg); Rm.weg = null;
+    const ch = Rm.ch;
+    Rm.ch = null; Rm.joined = false; Rm.leute = []; Rm.code = '';
+    if (ch && Rm.db) { try { Rm.db.removeChannel(ch); } catch (e) { /* egal */ } }
+  }
+
+  /* ----- Spielname ----- */
+  let nameWarte = null;
+  function namePruefen(t) {
+    t = String(t || '').replace(/\s+/g, ' ').trim();
+    if (t.length < 2) return { fehler: 'Bitte mindestens 2 Zeichen eingeben.' };
+    if (/@/.test(t)) return { fehler: 'Bitte keine E-Mail-Adresse verwenden, sondern einen Fantasienamen.' };
+    return { name: t.slice(0, 20) };
+  }
+  function fragNamen(hinweis) {
+    return new Promise(function (resolve) {
+      if (nameWarte) nameWarte(null);
+      nameWarte = resolve;
+      let alt = '';
+      try { alt = localStorage.getItem(NAME_KEY) || ''; } catch (e) { /* egal */ }
+      $('nameEin').value = namePruefen(alt).name || '';
+      $('nameStatus').textContent = hinweis || '';
+      zeigeSeite('name');
+      try { $('nameEin').focus(); } catch (e) { /* egal */ }
+    });
+  }
+  function nameFertig(ok) {
+    if (!nameWarte) return;
+    if (ok) {
+      const r = namePruefen($('nameEin').value);
+      if (r.fehler) { $('nameStatus').textContent = r.fehler; return; }
+      try { localStorage.setItem(NAME_KEY, r.name); } catch (e) { /* egal */ }
+      const f = nameWarte; nameWarte = null; f(r.name);
+    } else { const f = nameWarte; nameWarte = null; f(null); }
+  }
+
+  async function betreten(code) {
+    kanalSchliessen(); spielStoppen();
+    Rm.code = code; Rm.t = 0; Rm.tracked = false;
+    raumNotiz('Öffne Raum …');
+    const ok = await kanalOeffnen(code);
+    if (!ok) {
+      kanalSchliessen();
+      raumNotiz('Verbindung zum Raum fehlgeschlagen. Prüfe die Realtime-Einstellungen und die Richtlinien aus scrabble-setup.sql.');
+      zeigeSeite('raum');
+      return;
+    }
+    await new Promise(res => setTimeout(res, 800));
+    let hinweis = '';
+    for (;;) {
+      const gewaehlt = await fragNamen(hinweis);
+      if (!gewaehlt) { kanalSchliessen(); zeigeSeite('raum'); return; }
+      if (namenBelegt(gewaehlt)) { hinweis = 'Dieser Name ist im Raum schon vergeben. Bitte wähle einen anderen.'; continue; }
+      Rm.name = gewaehlt; break;
+    }
+    Rm.code = code;
+    trackeMich();
+    raumNotiz('');
+    zeigeSeite('lobby');
+    presenceSync();
+  }
+
+  function presenceSync() {
+    if (!Rm.ch) return;
+    const st = Rm.ch.presenceState();
+    const gesehen = {}, liste = [];
+    Object.keys(st).forEach(k => (st[k] || []).forEach(m => {
+      const sid = m.sid || k;
+      if (gesehen[sid]) return;
+      gesehen[sid] = true;
+      liste.push({ sid: sid, name: String(m.name || '?').slice(0, 20), t: +m.t || 0 });
+    }));
+    liste.sort((a, b) => a.t - b.t || (a.sid < b.sid ? -1 : 1));
+    Rm.leute = liste;
+    if (Rm.tracked) {
+      const meinIdx = liste.findIndex(p => p.sid === Rm.sid);
+      const doppelt = meinIdx > 0 && liste.slice(0, meinIdx).some(p => p.name.toLowerCase() === Rm.name.toLowerCase());
+      if (doppelt) {
+        const basis = Rm.name.replace(/ \d+$/, '').slice(0, 17);
+        let k = 2;
+        while (liste.some(p => p.name.toLowerCase() === (basis + ' ' + k).toLowerCase())) k++;
+        Rm.name = basis + ' ' + k; trackeMich();
+      }
+    }
+    if (seite === 'lobby') zeigeLobby();
+    if (Sp.aktiv && (seite === 'spiel' || seite === 'ende')) {
+      const da = sid => Rm.leute.some(p => p.sid === sid);
+      if (!istHost()) {
+        if (da(Sp.hostSid)) { clearTimeout(Rm.weg); Rm.weg = null; }
+        else if (!Rm.weg) Rm.weg = setTimeout(hostWeg, 6000);
+      } else if (H && H.ord.some(s => s !== Rm.sid && !da(s))) {
+        if (!Rm.weg) Rm.weg = setTimeout(spielerWeg, 5000);
+      }
+    }
+  }
+
+  function sendeRaum(t, o) {
+    if (!Rm.ch || !Rm.joined) return;
+    const p = o || {}; p.t = t; p.f = Rm.sid;
+    try { const r = Rm.ch.send({ type: 'broadcast', event: 'm', payload: p }); if (r && r.catch) r.catch(() => {}); } catch (e) { /* egal */ }
+  }
+
+  /* ----- Lobby ----- */
+  function zeigeLobby() {
+    $('lobbyInfo').textContent = 'Raum ' + Rm.code + ' · ' + Rm.leute.length + ' von ' + MAX_SPIELER + ' Spielern';
+    const box = $('spielerListe'); leeren(box);
+    Rm.leute.forEach(p => {
+      const c = document.createElement('span');
+      c.className = 'chip' + (p.sid === Rm.sid ? ' ich' : '');
+      c.textContent = p.sid === Rm.sid ? p.name + ' (du)' : p.name;
+      box.appendChild(c);
+    });
+    const n = Rm.leute.length;
+    $('btnStarten').disabled = n < MIN_SPIELER || n > MAX_SPIELER;
+    $('dictInfo').textContent = 'Wörterbuch: ' + (dictStatus === 'ja' ? 'woerterbuch.txt wird für Anfechtungen genutzt.' : dictStatus === 'nein' ? 'keines vorhanden – Anfechtungen entscheiden die Mitspieler.' : 'wird beim Start geprüft.');
+    if (n < MIN_SPIELER) $('lobbyHinweis').textContent = 'Zum Starten werden mindestens 2 Spieler gebraucht. Lade jemanden ein.';
+    else if ($('lobbyHinweis').dataset.fix !== '1') $('lobbyHinweis').textContent = '';
+  }
+  async function einladen() {
+    const l = linkFuer(Rm.code);
+    try {
+      if (navigator.share) { await navigator.share({ title: 'Wordalubadubdub', text: 'Spiel mit mir Wordalubadubdub – Raum ' + Rm.code, url: l }); return; }
+    } catch (e) { return; }
+    try { await navigator.clipboard.writeText(l); $('lobbyHinweis').textContent = 'Einladungslink kopiert.'; }
+    catch (e) { $('lobbyHinweis').textContent = 'Link: ' + l; }
+  }
+
+  /* ================= Spielablauf ================= */
+  const Sp = { aktiv: false, hostSid: '', spieler: [] };   // spieler: [{ sid, name }]
+  let H = null;   // nur beim Gastgeber: der geheime Spielzustand (Beutel, Ständer)
+  let S = null;   // öffentlicher Zustand, den alle sehen
+  const V = { rack: [], pend: new Map(), sel: null, ex: false, exSel: new Set(), turn: '', seq: -1, passWarte: false, voted: false };
+  let dictStatus = '?';   // '?', 'ja', 'nein'
+  let dictSet = null;
+  const istHost = () => Sp.aktiv && Sp.hostSid === Rm.sid;
+  const nameVon = sid => { const p = Sp.spieler.find(x => x.sid === sid); return p ? p.name : '?'; };
+
+  function spielStoppen() {
+    if (H) { clearTimeout(H.endTimer); clearTimeout(H.voteTimer); clearInterval(H.beat); }
+    H = null; S = null; Sp.aktiv = false;
+    V.rack = []; V.pend.clear(); V.sel = null; V.ex = false; V.exSel.clear(); V.turn = ''; V.seq = -1;
+  }
+
+  async function ladeWoerterbuch() {
+    if (dictSet) return;
+    try {
+      const r = await fetch('woerterbuch.txt', { cache: 'force-cache' });
+      if (!r.ok) throw new Error('nicht da');
+      const t = await r.text();
+      const s = new Set();
+      t.split(/\r?\n/).forEach(z => {
+        let w = z.trim().toUpperCase().replace(/ß/g, 'SS');
+        if (/^[A-ZÄÖÜ]{2,}$/.test(w)) s.add(w);
+      });
+      if (s.size > 1000) { dictSet = s; dictStatus = 'ja'; return; }
+    } catch (e) { /* kein Wörterbuch */ }
+    dictStatus = 'nein';
+  }
+
+  /* ----- Start (Gastgeber) ----- */
+  async function starten() {
+    const n = Rm.leute.length;
+    if (n < MIN_SPIELER || n > MAX_SPIELER) return;
+    $('btnStarten').disabled = true;
+    await ladeWoerterbuch();
+    const sp = Rm.leute.map(p => ({ sid: p.sid, name: p.name }));
+    Sp.aktiv = true; Sp.hostSid = Rm.sid; Sp.spieler = sp;
+    const bag = neuerBeutel();
+    // Startspieler ziehen
+    const zug = sp.map(p => ({ sid: p.sid, l: bag.pop() }));
+    const best = Math.min.apply(null, zug.map(z => ziehKey(z.l)));
+    const kand = zug.filter(z => ziehKey(z.l) === best);
+    const start = kand[Math.floor(Math.random() * kand.length)].sid;
+    zug.forEach(z => bag.push(z.l)); mischen(bag);
+    const i0 = sp.findIndex(p => p.sid === start);
+    const ord = sp.slice(i0).concat(sp.slice(0, i0)).map(p => p.sid);
+    H = {
+      bag: bag, racks: {}, brd: new Array(N * N).fill(''), sc: {}, ord: ord, ti: 0, turn: ord[0], passes: 0,
+      last: null, log: [], seq: 0, ph: 'play', vote: null, pendEnd: false, fin: null,
+      names: {}, endTimer: null, voteTimer: null, beat: null
+    };
+    sp.forEach(p => { H.names[p.sid] = p.name; H.sc[p.sid] = 0; H.racks[p.sid] = bag.splice(0, 7); });
+    H.log.push('Gezogen: ' + zug.map(z => nameVon(z.sid) + ' ' + (z.l === '*' ? 'Blanko' : z.l)).join(', ') + ' – ' + nameVon(start) + ' beginnt.');
+    sendeRaum('start', { o: sp, dict: dictStatus === 'ja' });
+    gastStart({ o: sp });
+    ord.forEach(sendRack);
+    pub();
+    H.beat = setInterval(function () { if (H && H.ph !== 'end') { pub(); } }, 20000);
+  }
+  function gastStart(m) {
+    Sp.aktiv = true;
+    if (!istHost()) Sp.hostSid = m.f;
+    Sp.spieler = (m.o || []).map(p => ({ sid: String(p.sid), name: String(p.name) }));
+    V.rack = []; V.pend.clear(); V.sel = null; V.ex = false; V.exSel.clear(); V.turn = ''; V.seq = -1;
+    S = null;
+    $('log').innerHTML = '';
+    $('raumKopf').textContent = 'Raum ' + Rm.code;
+    zeigeSeite('spiel');
+  }
+
+  function sendRack(sid) {
+    if (!H || !H.racks[sid]) return;
+    if (sid === Rm.sid) setRack(H.racks[sid]);
+    else sendeRaum('rack', { to: sid, r: H.racks[sid].slice() });
+  }
+  function setRack(r) {
+    const neu = Array.isArray(r) ? r.map(String) : [];
+    if (JSON.stringify(neu.slice().sort()) === JSON.stringify(V.rack.slice().sort())) return;
+    V.rack = neu; V.pend.clear(); V.sel = null; V.exSel.clear();
+    zeigeSpiel();
+  }
+
+  const lg = t => { H.log.push(t); if (H.log.length > 60) H.log.shift(); };
+  function pub() {
+    H.seq++;
+    const rk = {}; H.ord.forEach(s => { rk[s] = H.racks[s].length; });
+    const L = H.last;
+    S = {
+      n: H.seq, brd: H.brd.map(x => x || '.').join(''), sc: H.sc, turn: H.turn, ord: H.ord, names: H.names,
+      bag: H.bag.length, rk: rk, ph: H.ph, pass: H.passes, log: H.log.slice(-40), pend: H.pendEnd, dict: !!dictSet,
+      last: L ? { sid: L.sid, kind: L.kind, cells: L.cells || [], words: L.words || [], pts: L.pts || 0, bingo: !!L.bingo, chal: !!L.chal } : null,
+      vote: H.vote ? { by: H.vote.by, mover: H.vote.mover, words: H.vote.words, voters: H.vote.voters, got: Object.keys(H.vote.v) } : null,
+      fin: H.fin
+    };
+    sendeRaum('st', { s: S });
+    zeigeSpiel();
+  }
+  function naechster() {
+    H.ti = (H.ti + 1) % H.ord.length;
+    H.turn = H.ord[H.ti];
+  }
+  function nein(sid, t) {
+    if (sid === Rm.sid) hinweisFehler(t); else sendeRaum('err', { to: sid, x: t });
+  }
+
+  /* ----- Züge (Gastgeber) ----- */
+  function hostMv(sid, m) {
+    if (!H || H.ph !== 'play' || H.turn !== sid) return nein(sid, 'Du bist gerade nicht dran.');
+    const tl = (Array.isArray(m.tiles) ? m.tiles : []).slice(0, 7).map(t => ({ r: +t.r, c: +t.c, l: String(t.l || '').toUpperCase(), b: !!t.b }));
+    if (!tl.length || tl.some(t => !/^[A-ZÄÖÜ]$/.test(t.l) || !Number.isInteger(t.r) || !Number.isInteger(t.c))) return nein(sid, 'Ungültiger Zug.');
+    const rest = H.racks[sid].slice();
+    for (const t of tl) { const i = rest.indexOf(t.b ? '*' : t.l); if (i < 0) return nein(sid, 'Diese Steine hast du nicht.'); rest.splice(i, 1); }
+    const erster = H.brd.every(x => !x);
+    const res = bewerte(H.brd, tl, erster);
+    if (!res.ok) return nein(sid, res.fehler);
+    schliesseFenster();
+    tl.forEach(t => { H.brd[t.r * N + t.c] = t.b ? t.l.toLowerCase() : t.l; });
+    const drawn = H.bag.splice(0, Math.min(tl.length, H.bag.length));
+    H.racks[sid] = rest.concat(drawn);
+    H.sc[sid] += res.punkte;
+    H.passes = 0;
+    H.last = { sid: sid, kind: 'play', cells: tl.map(t => t.r * N + t.c), words: res.woerter, pts: res.punkte, bingo: res.bingo, chal: false, _tiles: tl, _drawn: drawn };
+    lg(H.names[sid] + ' legt ' + res.woerter.map(w => w.w + ' (' + w.p + ')').join(', ') + ' = ' + res.punkte + ' Punkte' + (res.bingo ? ' – BINGO +50!' : '') + '.');
+    sendRack(sid);
+    if (!H.racks[sid].length && !H.bag.length) {
+      H.pendEnd = true; H.turn = '';
+      lg(H.names[sid] + ' hat alle Steine gelegt. Das Spiel endet gleich – bis dahin kann noch angefochten werden.');
+      clearTimeout(H.endTimer);
+      H.endTimer = setTimeout(function () { endeFenster(sid); }, 12000);
+    } else naechster();
+    pub();
+  }
+  function endeFenster(sid) {
+    if (!H || !H.pendEnd) return;
+    if (H.ph === 'vote') { H.endTimer = setTimeout(function () { endeFenster(sid); }, 3000); return; }
+    H.pendEnd = false;
+    beende('aus', sid);
+  }
+  function schliesseFenster() {   // Anfechtungsfenster schließen, sobald der Nächste handelt
+    if (H.last && H.last.kind === 'play') H.last.chal = true;
+  }
+  function hostPass(sid) {
+    if (!H || H.ph !== 'play' || H.turn !== sid) return nein(sid, 'Du bist gerade nicht dran.');
+    schliesseFenster();
+    H.passes++;
+    H.last = { sid: sid, kind: 'pass' };
+    lg(H.names[sid] + ' passt.');
+    if (H.passes >= 2 * H.ord.length) { pub(); beende('pass'); return; }
+    naechster(); pub();
+  }
+  function hostEx(sid, m) {
+    if (!H || H.ph !== 'play' || H.turn !== sid) return nein(sid, 'Du bist gerade nicht dran.');
+    if (H.bag.length < 7) return nein(sid, 'Tauschen geht nur, wenn noch mindestens 7 Steine im Beutel sind.');
+    const ls = (Array.isArray(m.l) ? m.l : []).slice(0, 7).map(String);
+    if (!ls.length) return nein(sid, 'Wähle Steine zum Tauschen.');
+    const rack = H.racks[sid].slice(), weg = [];
+    for (const l of ls) { const i = rack.indexOf(l); if (i < 0) return nein(sid, 'Diese Steine hast du nicht.'); weg.push(rack.splice(i, 1)[0]); }
+    schliesseFenster();
+    const neu = H.bag.splice(0, weg.length);
+    H.bag = mischen(H.bag.concat(weg));
+    H.racks[sid] = rack.concat(neu);
+    H.passes = 0;
+    H.last = { sid: sid, kind: 'ex' };
+    lg(H.names[sid] + ' tauscht ' + weg.length + ' Stein' + (weg.length === 1 ? '' : 'e') + '.');
+    sendRack(sid); naechster(); pub();
+  }
+
+  /* ----- Anfechten ----- */
+  function hostAnf(sid) {
+    if (!H || !H.last || H.last.kind !== 'play' || H.last.chal || H.last.sid === sid || H.ph !== 'play') return nein(sid, 'Anfechten ist jetzt nicht möglich.');
+    if (!H.ord.includes(sid)) return;
+    const L = H.last; L.chal = true;
+    const woerter = L.words.map(w => w.w);
+    lg(H.names[sid] + ' ficht den Zug von ' + H.names[L.sid] + ' an (' + woerter.join(', ') + ').');
+    if (dictSet) {
+      const falsch = woerter.filter(w => !dictSet.has(w));
+      anfEntscheid(falsch.length > 0, sid, falsch);
+      return;
+    }
+    const voters = H.ord.filter(s => s !== sid && s !== L.sid);
+    H.vote = { by: sid, mover: L.sid, words: woerter, voters: voters.length ? voters : [L.sid], v: {} };
+    H.ph = 'vote';
+    clearTimeout(H.voteTimer);
+    H.voteTimer = setTimeout(function () { voteAuswerten(true); }, 45000);
+    pub();
+  }
+  function hostVote(sid, m) {
+    if (!H || H.ph !== 'vote' || !H.vote || !H.vote.voters.includes(sid) || H.vote.v[sid]) return;
+    H.vote.v[sid] = m.v === 'bad' ? 'bad' : 'ok';
+    if (H.vote.voters.every(s => H.vote.v[s])) voteAuswerten(false);
+    else pub();
+  }
+  function voteAuswerten(zeit) {
+    if (!H || !H.vote) return;
+    clearTimeout(H.voteTimer);
+    const V0 = H.vote, vs = V0.voters;
+    const bad = vs.filter(s => V0.v[s] === 'bad').length;
+    const ungueltig = !zeit && bad * 2 > vs.length;
+    H.vote = null; H.ph = 'play';
+    anfEntscheid(ungueltig, V0.by, ungueltig ? V0.words : []);
+  }
+  function anfEntscheid(ungueltig, by, falsch) {
+    const L = H.last, mv = L.sid;
+    if (ungueltig) {
+      L._tiles.forEach(t => { H.brd[t.r * N + t.c] = ''; });
+      L._drawn.forEach(d => { const i = H.racks[mv].indexOf(d); if (i >= 0) H.racks[mv].splice(i, 1); });
+      H.bag = mischen(H.bag.concat(L._drawn));
+      L._tiles.forEach(t => H.racks[mv].push(t.b ? '*' : t.l));
+      H.sc[mv] -= L.pts;
+      lg('Anfechtung erfolgreich' + (falsch.length ? ' (' + falsch.join(', ') + ' gilt nicht)' : '') + ': ' + H.names[mv] + ' nimmt die Steine zurück, die ' + L.pts + ' Punkte entfallen.');
+      H.last = { sid: mv, kind: 'chal' };
+      H.passes = 0;
+      if (H.pendEnd) {
+        clearTimeout(H.endTimer); H.pendEnd = false;
+        H.ti = (H.ord.indexOf(mv) + 1) % H.ord.length; H.turn = H.ord[H.ti];
+      }
+      sendRack(mv);
+    } else {
+      H.sc[by] -= 5;
+      lg('Anfechtung abgelehnt: Das Wort bleibt liegen, ' + H.names[by] + ' verliert 5 Punkte.');
+    }
+    pub();
+  }
+
+  /* ----- Ende ----- */
+  function beende(grund, finisher) {
+    if (!H || H.ph === 'end') return;
+    clearTimeout(H.endTimer); clearTimeout(H.voteTimer); clearInterval(H.beat);
+    H.vote = null; H.pendEnd = false;
+    const rest = {};
+    H.ord.forEach(s => { rest[s] = H.racks[s].slice(); });
+    if (grund === 'aus') {
+      let plus = 0;
+      H.ord.forEach(s => { if (s !== finisher) { const w = restWert(H.racks[s]); H.sc[s] -= w; plus += w; } });
+      H.sc[finisher] += plus;
+      lg(H.names[finisher] + ' ist alle Steine los und bekommt ' + plus + ' Punkte aus den Reststeinen.');
+    } else if (grund === 'pass') {
+      H.ord.forEach(s => { H.sc[s] -= restWert(H.racks[s]); });
+      lg('Alle haben zweimal hintereinander gepasst – das Spiel ist zu Ende. Reststeine zählen als Minuspunkte.');
+    } else if (grund === 'weg') {
+      lg('Zu wenige Spieler – das Spiel ist zu Ende.');
+    }
+    H.turn = ''; H.ph = 'end'; H.fin = { rest: rest, grund: grund };
+    pub();
+  }
+
+  /* ----- Spieler weg ----- */
+  function spielerWeg() {
+    Rm.weg = null;
+    if (!H || H.ph === 'end') return;
+    const da = sid => Rm.leute.some(p => p.sid === sid);
+    const weg = H.ord.filter(s => s !== Rm.sid && !da(s));
+    if (!weg.length) return;
+    weg.forEach(s => entferne(s, true));
+  }
+  function entferne(sid, text) {
+    const i = H.ord.indexOf(sid);
+    if (i < 0) return;
+    const warDran = H.turn === sid;
+    H.bag = mischen(H.bag.concat(H.racks[sid] || []));
+    delete H.racks[sid];
+    H.ord.splice(i, 1);
+    lg(H.names[sid] + ' hat das Spiel verlassen.');
+    if (H.ord.length < 2) { H.ti = 0; beende('weg'); return; }
+    if (H.vote) { H.vote = null; H.ph = 'play'; clearTimeout(H.voteTimer); }
+    if (H.last && H.last.sid === sid) H.last = null;
+    if (i < H.ti) H.ti--;
+    if (warDran) { H.ti = H.ti % H.ord.length; H.turn = H.ord[H.ti]; }
+    else H.ti = H.ord.indexOf(H.turn);
+    if (H.ti < 0) { H.ti = 0; if (!H.pendEnd) H.turn = H.ord[0]; }
+    pub();
+  }
+  function hostWeg() {
+    Rm.weg = null;
+    if (Sp.aktiv && !istHost() && !Rm.leute.some(p => p.sid === Sp.hostSid)) {
+      spielStoppen(); zeigeSeite('lobby'); zeigeLobby();
+      $('lobbyHinweis').textContent = 'Der Gastgeber ist weg – das Spiel wurde beendet.';
+    }
+  }
+  function verlassen() {
+    if (istHost()) sendeRaum('abbruch', {});
+    else sendeRaum('weg', {});
+    spielStoppen(); zeigeSeite('lobby'); zeigeLobby();
+    $('lobbyHinweis').textContent = '';
+  }
+
+  /* ----- Nachrichten ----- */
+  function empfange(m) {
+    if (m.to && m.to !== Rm.sid) return;
+    switch (m.t) {
+      case 'start': if (!istHost() && seite !== 'name') gastStart(m); break;
+      case 'st':
+        if (Sp.aktiv && m.f === Sp.hostSid && !istHost() && m.s && m.s.n >= V.seq) { V.seq = m.s.n; S = m.s; zeigeSpiel(); }
+        break;
+      case 'rack': if (Sp.aktiv && m.f === Sp.hostSid) setRack(m.r); break;
+      case 'err': if (Sp.aktiv && m.f === Sp.hostSid) hinweisFehler(String(m.x || '')); break;
+      case 'mv': if (istHost()) hostMv(m.f, m); break;
+      case 'ex': if (istHost()) hostEx(m.f, m); break;
+      case 'pa': if (istHost()) hostPass(m.f); break;
+      case 'an': if (istHost()) hostAnf(m.f); break;
+      case 'vote': if (istHost()) hostVote(m.f, m); break;
+      case 'weg': if (istHost() && H && H.ord.includes(m.f)) entferne(m.f); break;
+      case 'abbruch':
+        if (Sp.aktiv && m.f === Sp.hostSid && !istHost()) { spielStoppen(); zeigeSeite('lobby'); zeigeLobby(); $('lobbyHinweis').textContent = 'Das Spiel wurde beendet.'; }
+        break;
+    }
+  }
+
+  /* ================= Anzeige ================= */
+  let fehlerTimer = null;
+  function hinweisFehler(t) {
+    const el = $('vorschau'); el.textContent = t; el.className = ''; el.style.color = '#a00';
+    clearTimeout(fehlerTimer); fehlerTimer = setTimeout(function () { el.style.color = ''; zeigeVorschau(); }, 5000);
+  }
+  const brettArray = () => S.brd.split('').map(ch => ch === '.' ? '' : ch);
+  const meinZug = () => !!S && S.ph === 'play' && S.turn === Rm.sid;
+
+  function zeigeSpiel() {
+    if (!S) return;
+    if (S.turn !== V.turn) { V.turn = S.turn; V.pend.clear(); V.sel = null; V.ex = false; V.exSel.clear(); V.passWarte = false; }
+    if (S.ph === 'end') { zeigeEnde(); return; }
+    if (seite !== 'spiel') return;
+    // Punktekarten
+    const pb = $('punkte'); leeren(pb);
+    S.ord.forEach(sid => {
+      const d = document.createElement('div');
+      d.className = 'pkarte' + (sid === S.turn ? ' dran' : '');
+      d.innerHTML = '<div class="n"></div><div class="p"></div><div class="s"></div>';
+      d.children[0].textContent = (S.names[sid] || '?') + (sid === Rm.sid ? ' (du)' : '');
+      d.children[1].textContent = S.sc[sid];
+      d.children[2].textContent = S.rk[sid] + ' Steine';
+      pb.appendChild(d);
+    });
+    // Hinweis
+    const h = $('hinweis');
+    let t;
+    if (S.ph === 'vote') t = 'Abstimmung läuft …';
+    else if (S.pend) t = '<b>Spielende</b> – letzte Chance zum Anfechten. Beutel: 0.';
+    else if (S.turn === Rm.sid) t = '<b>Du bist dran.</b> Beutel: ' + S.bag;
+    else t = '<b></b> ist dran. Beutel: ' + S.bag;
+    h.innerHTML = t;
+    if (S.turn && S.turn !== Rm.sid && h.querySelector('b')) h.querySelector('b').textContent = S.names[S.turn] || '?';
+    zeigeVote();
+    zeigeBrett();
+    zeigeAblage();
+    zeigeKnoepfe();
+    zeigeVorschau();
+    const lb = $('log'); lb.innerHTML = '';
+    S.log.slice().reverse().forEach(z => { const d = document.createElement('div'); d.textContent = z; lb.appendChild(d); });
+  }
+
+  function zeigeBrett() {
+    const brd = brettArray();
+    const last = new Set(S.last && S.last.kind === 'play' ? S.last.cells : []);
+    const box = $('brett'); box.innerHTML = '';
+    for (let r = 0; r < N; r++) for (let c = 0; c < N; c++) {
+      const k = r * N + c, ch = brd[k], pend = V.pend.get(k);
+      const z = document.createElement('div');
+      z.dataset.k = k;
+      const pr = PR[r + ',' + c];
+      z.className = 'z' + (pr ? ' ' + pr : '') + (r === 7 && c === 7 ? ' mitte' : '') + (!ch && !pend ? ' leer' : '');
+      if (ch || pend) {
+        const s = document.createElement('div');
+        const l = ch ? ch.toUpperCase() : pend.l;
+        const blank = ch ? ch !== ch.toUpperCase() : pend.b;
+        s.className = 'stein' + (blank ? ' blank' : '') + (pend ? ' pend' : '') + (last.has(k) ? ' letzt' : '');
+        s.textContent = l;
+        if (!blank) { const w = document.createElement('span'); w.className = 'w'; w.textContent = WERT[l]; s.appendChild(w); }
+        z.appendChild(s);
+      } else if (pr) {
+        const sp = document.createElement('span'); sp.className = 'prem';
+        sp.textContent = (r === 7 && c === 7) ? '★' : ({ w3: 'W3', w2: 'W2', b3: 'B3', b2: 'B2' })[pr];
+        z.appendChild(sp);
+      }
+      box.appendChild(z);
+    }
+  }
+  function zeigeAblage() {
+    const ab = $('ablage'); leeren(ab);
+    const benutzt = new Set(); V.pend.forEach(p => benutzt.add(p.ri));
+    V.rack.forEach((l, i) => {
+      const s = document.createElement('div');
+      s.className = 'st' + (l === '*' ? ' blank' : '') + (benutzt.has(i) ? ' weg' : '') + (V.sel === i ? ' sel' : '') + (V.exSel.has(i) ? ' tausch' : '');
+      s.dataset.i = i;
+      s.textContent = l === '*' ? '★' : l;
+      if (l !== '*') { const w = document.createElement('span'); w.className = 'w'; w.textContent = WERT[l]; s.appendChild(w); }
+      ab.appendChild(s);
+    });
+  }
+  function kannAnfechten() {
+    return !!S && S.ph === 'play' && S.last && S.last.kind === 'play' && !S.last.chal && S.last.sid !== Rm.sid && S.ord.includes(Rm.sid);
+  }
+  function zeigeKnoepfe() {
+    const dran = meinZug();
+    $('btnLegen').disabled = !dran || !V.pend.size || V.ex;
+    $('btnZurueck').disabled = !dran || (!V.pend.size && !V.ex);
+    $('btnZurueck').textContent = V.ex ? 'Abbrechen' : 'Zurücknehmen';
+    $('btnMischen').disabled = !V.rack.length;
+    $('btnTauschen').disabled = !dran || S.bag < 7;
+    $('btnTauschen').textContent = V.ex ? 'Tauschen (' + V.exSel.size + ')' : 'Tauschen';
+    $('btnPassen').disabled = !dran || V.ex;
+    $('btnPassen').textContent = V.passWarte ? 'Wirklich passen?' : 'Passen';
+    $('btnAnfechten').disabled = !kannAnfechten();
+  }
+  function zeigeVorschau() {
+    const el = $('vorschau'); el.className = ''; el.style.color = '';
+    if (!S) { el.textContent = ''; return; }
+    if (V.ex) { el.textContent = 'Tippe die Steine an, die du tauschen willst.'; return; }
+    if (!meinZug()) { el.textContent = S.last && S.last.kind === 'play' ? nameKurz(S.last.sid) + ' zuletzt: ' + S.last.words.map(w => w.w + ' ' + w.p).join(', ') + ' = ' + S.last.pts + ' Punkte' : ''; return; }
+    if (!V.pend.size) { el.textContent = 'Tippe einen Stein, dann ein Feld auf dem Brett.'; return; }
+    const tl = [...V.pend.values()].map(p => ({ r: p.r, c: p.c, l: p.l, b: p.b }));
+    const res = bewerte(brettArray(), tl, brettArray().every(x => !x));
+    if (res.ok) el.textContent = res.woerter.map(w => w.w).join(', ') + ' → ' + res.punkte + ' Punkte' + (res.bingo ? ' (inkl. Bingo)' : '');
+    else { el.textContent = res.fehler; el.className = 'schlecht'; }
+  }
+  const nameKurz = sid => (S && S.names[sid]) || '?';
+
+  function zeigeVote() {
+    const b = $('voteBox');
+    if (!S || S.ph !== 'vote' || !S.vote) { b.hidden = true; return; }
+    const v = S.vote;
+    b.hidden = false; b.innerHTML = '';
+    const p = document.createElement('div');
+    p.innerHTML = '<b></b>';
+    p.firstChild.textContent = nameKurz(v.by) + ' ficht an: ' + v.words.join(', ');
+    b.appendChild(p);
+    const ich = v.voters.includes(Rm.sid), schon = v.got.includes(Rm.sid);
+    const q = document.createElement('div'); q.className = 'klein-text';
+    if (ich && !schon) {
+      q.textContent = v.voters.length === 1 && v.voters[0] === v.mover ? 'Gibst du zu, dass ein Wort ungültig ist?' : 'Sind alle diese Wörter gültig?';
+      b.appendChild(q);
+      const k = document.createElement('div'); k.className = 'knoepfe';
+      const a = document.createElement('button'); a.type = 'button'; a.className = 'btn'; a.textContent = 'Gültig';
+      const c = document.createElement('button'); c.type = 'button'; c.className = 'btn hell'; c.textContent = 'Ungültig';
+      a.onclick = () => sendeVote('ok'); c.onclick = () => sendeVote('bad');
+      k.appendChild(a); k.appendChild(c); b.appendChild(k);
+    } else {
+      q.textContent = 'Warte auf die Abstimmung (' + v.got.length + ' von ' + v.voters.length + ').';
+      b.appendChild(q);
+    }
+  }
+  function sendeVote(x) {
+    if (istHost()) hostVote(Rm.sid, { v: x }); else sendeRaum('vote', { v: x });
+  }
+
+  function zeigeEnde() {
+    if (!S || S.ph !== 'end') return;
+    seite !== 'ende' && zeigeSeite('ende');
+    const liste = S.ord.slice().concat(Object.keys(S.names).filter(s => !S.ord.includes(s)));
+    liste.sort((a, b) => (S.sc[b] || 0) - (S.sc[a] || 0));
+    const rang = $('endeRang'); leeren(rang);
+    const top = S.sc[liste[0]];
+    liste.forEach((sid, i) => {
+      const li = document.createElement('li');
+      if (S.sc[sid] === top) li.className = 'erster';
+      const a = document.createElement('span'), b = document.createElement('span');
+      a.textContent = (i + 1) + '. ' + (S.names[sid] || '?') + (sid === Rm.sid ? ' (du)' : '') + (S.ord.includes(sid) ? '' : ' (ausgestiegen)');
+      b.textContent = (S.sc[sid] || 0) + ' Punkte';
+      li.appendChild(a); li.appendChild(b); rang.appendChild(li);
+    });
+    const rest = S.fin && S.fin.rest ? Object.keys(S.fin.rest).filter(s => S.fin.rest[s].length) : [];
+    $('endeInfo').textContent = rest.length ? 'Übrig geblieben: ' + rest.map(s => S.names[s] + ' ' + S.fin.rest[s].map(l => l === '*' ? '★' : l).join('')).join(' · ') : '';
+  }
+
+  /* ================= Bedienung ================= */
+  function recall() { V.pend.clear(); V.sel = null; }
+  function legeStein(k, l, b) {
+    const r = Math.floor(k / N), c = k % N;
+    V.pend.set(k, { r: r, c: c, l: l, b: b, ri: V.sel });
+    V.sel = null;
+    zeigeSpiel();
+  }
+  let blankZiel = null;
+  function brettKlick(e) {
+    const z = e.target.closest('.z'); if (!z || !S) return;
+    const k = +z.dataset.k;
+    if (!meinZug()) return;
+    if (V.pend.has(k)) { V.pend.delete(k); zeigeSpiel(); return; }
+    if (S.brd.charAt(k) !== '.') return;
+    if (V.sel === null || V.ex) return;
+    if (V.rack[V.sel] === '*') {
+      blankZiel = { k: k, ri: V.sel };
+      $('ovBlank').hidden = false;
+      return;
+    }
+    legeStein(k, V.rack[V.sel], false);
+  }
+  function ablageKlick(e) {
+    const s = e.target.closest('.st'); if (!s || !S) return;
+    const i = +s.dataset.i;
+    if ([...V.pend.values()].some(p => p.ri === i)) return;
+    if (!meinZug()) return;
+    if (V.ex) { if (V.exSel.has(i)) V.exSel.delete(i); else V.exSel.add(i); zeigeSpiel(); return; }
+    V.sel = V.sel === i ? null : i;
+    zeigeSpiel();
+  }
+  function legen() {
+    if (!meinZug() || !V.pend.size) return;
+    const tl = [...V.pend.values()].map(p => ({ r: p.r, c: p.c, l: p.l, b: p.b }));
+    const res = bewerte(brettArray(), tl, brettArray().every(x => !x));
+    if (!res.ok) { hinweisFehler(res.fehler); return; }
+    if (istHost()) hostMv(Rm.sid, { tiles: tl }); else sendeRaum('mv', { tiles: tl });
+  }
+  function tauschen() {
+    if (!meinZug()) return;
+    if (!V.ex) { recall(); V.ex = true; V.exSel.clear(); zeigeSpiel(); return; }
+    if (!V.exSel.size) { hinweisFehler('Wähle mindestens einen Stein zum Tauschen.'); return; }
+    const ls = [...V.exSel].map(i => V.rack[i]);
+    V.ex = false; V.exSel.clear();
+    if (istHost()) hostEx(Rm.sid, { l: ls }); else sendeRaum('ex', { l: ls });
+  }
+  function passen() {
+    if (!meinZug()) return;
+    if (!V.passWarte) { V.passWarte = true; zeigeKnoepfe(); setTimeout(function () { V.passWarte = false; if (seite === 'spiel') zeigeKnoepfe(); }, 3000); return; }
+    V.passWarte = false;
+    if (istHost()) hostPass(Rm.sid); else sendeRaum('pa', {});
+  }
+  function anfechten() {
+    if (!kannAnfechten()) return;
+    if (istHost()) hostAnf(Rm.sid); else sendeRaum('an', {});
+  }
+  function mischenRack() {
+    recall(); V.ex = false; V.exSel.clear();
+    mischen(V.rack); zeigeSpiel();
+  }
+  let verlWarte = false;
+  function verlassenKlick() {
+    if (!verlWarte) { verlWarte = true; $('btnVerlassen').textContent = 'Wirklich?'; setTimeout(function () { verlWarte = false; $('btnVerlassen').textContent = 'Verlassen'; }, 3000); return; }
+    verlWarte = false; $('btnVerlassen').textContent = 'Verlassen'; verlassen();
+  }
+
+  function init() {
+    const bw = $('blankWahl');
+    ALPHABET.forEach(l => {
+      const b = document.createElement('button'); b.type = 'button'; b.textContent = l;
+      b.addEventListener('click', function () {
+        $('ovBlank').hidden = true;
+        if (blankZiel && V.sel === blankZiel.ri) legeStein(blankZiel.k, l, true);
+        blankZiel = null;
+      });
+      bw.appendChild(b);
+    });
+    $('btnBlankAb').addEventListener('click', function () { $('ovBlank').hidden = true; blankZiel = null; });
+    const regeln = () => { $('ovRegeln').hidden = false; };
+    ['btnRegeln1', 'btnRegeln2', 'btnRegeln3'].forEach(id => $(id).addEventListener('click', regeln));
+    $('btnRegelnZu').addEventListener('click', () => { $('ovRegeln').hidden = true; });
+    $('btnLogin').addEventListener('click', anmelden);
+    $('loginPw').addEventListener('keydown', e => { if (e.key === 'Enter') anmelden(); });
+    $('loginMail').addEventListener('keydown', e => { if (e.key === 'Enter') $('loginPw').focus(); });
+    $('btnAbmelden').addEventListener('click', abmelden);
+    $('btnRaumNeu').addEventListener('click', raumErstellen);
+    $('btnBeitreten').addEventListener('click', () => beitreten($('codeEin').value));
+    $('codeEin').addEventListener('keydown', e => { if (e.key === 'Enter') beitreten($('codeEin').value); });
+    $('btnNameOk').addEventListener('click', () => nameFertig(true));
+    $('btnNameZurueck').addEventListener('click', () => nameFertig(false));
+    $('nameEin').addEventListener('keydown', e => { if (e.key === 'Enter') nameFertig(true); });
+    $('btnStarten').addEventListener('click', starten);
+    $('btnEinladen').addEventListener('click', einladen);
+    $('btnRaeume').addEventListener('click', () => { kanalSchliessen(); spielStoppen(); zeigeSeite('raum'); raeumeAnzeigen(); });
+    $('btnNochmal').addEventListener('click', () => { spielStoppen(); zeigeSeite('lobby'); zeigeLobby(); });
+    $('brett').addEventListener('click', brettKlick);
+    $('ablage').addEventListener('click', ablageKlick);
+    $('btnLegen').addEventListener('click', legen);
+    $('btnZurueck').addEventListener('click', () => { if (V.ex) { V.ex = false; V.exSel.clear(); } else recall(); zeigeSpiel(); });
+    $('btnMischen').addEventListener('click', mischenRack);
+    $('btnTauschen').addEventListener('click', tauschen);
+    $('btnPassen').addEventListener('click', passen);
+    $('btnAnfechten').addEventListener('click', anfechten);
+    $('btnVerlassen').addEventListener('click', verlassenKlick);
+
+    if (!konfiguriert()) {
+      zeigeSeite('login');
+      $('loginLaden').hidden = true;
+      loginMeldung('config.js fehlt oder ist nicht ausgefüllt (Project URL und publishable Key eintragen).');
+      return;
+    }
+    zeigeSeite('login');
+    sitzungPruefen();
+  }
+  init();
+})();
+</script>
+</body>
+</html>
