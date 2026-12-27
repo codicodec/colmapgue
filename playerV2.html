@@ -222,8 +222,8 @@
     const stroke = sel ? AKZENT : TINTE;
     const op = o.op == null ? 1 : o.op;
     return '<path d="' + a.fill + '" fill="' + o.fill + '" fill-opacity="' + op + '" stroke="none"/>' +
-      '<path d="' + a.stroke + '" fill="none" stroke="' + stroke + '" stroke-width="' + (sel ? 2.6 : (o.sw || 1.9)) + '" stroke-linecap="round" stroke-linejoin="round"/>' +
-      '<path d="' + b.stroke + '" fill="none" stroke="' + stroke + '" stroke-width="' + (sel ? 1.4 : 1) + '" stroke-opacity=".55" stroke-linecap="round" stroke-linejoin="round"/>';
+      '<path d="' + a.stroke + '" fill="none" stroke="' + stroke + '" stroke-width="' + (sel ? 2.6 : (o.sw || 1.9)) + '" stroke-linecap="round" stroke-linejoin="miter"/>' +
+      '<path d="' + b.stroke + '" fill="none" stroke="' + stroke + '" stroke-width="' + (sel ? 1.4 : 1) + '" stroke-opacity=".55" stroke-linecap="round" stroke-linejoin="miter"/>';
   }
 
   const ro = ('ResizeObserver' in window) ? new ResizeObserver(function (entries) {
