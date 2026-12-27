@@ -248,7 +248,7 @@
 </div>
 
 <script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
-<script src="config.js"></script>
+<script src="config-spiele.js"></script>
 <script>
 (function () {
   'use strict';
@@ -1201,7 +1201,7 @@
     if (!konfiguriert()) {
       zeigeSeite('login');
       $('loginLaden').hidden = true;
-      loginMeldung('config.js fehlt oder ist nicht ausgefüllt (Project URL und publishable Key eintragen).');
+      loginMeldung('config-spiele.js fehlt oder ist nicht ausgefüllt (Project URL und publishable Key eintragen).');
       return;
     }
     zeigeSeite('login');
