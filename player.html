@@ -64,6 +64,13 @@
   #playerSeite { display: flex; flex-direction: column; gap: 12px; }
   .bildrahmen { padding: 10px; }
   #player { width: 100%; }
+  /* Audio-Leiste (statt Video-Fläche) */
+  .audiobar { display: flex; flex-direction: column; gap: 10px; padding: 4px; }
+  .knopfreihe { display: flex; align-items: center; gap: 10px; }
+  .knopfreihe .feld { min-width: 56px; padding: 6px 12px; font-size: 22px; font-family: system-ui, sans-serif; }
+  .zeit { margin-left: auto; font-size: 13px; opacity: .85; white-space: nowrap; }
+  .audiobar input[type=range] { width: 100%; accent-color: var(--primary); cursor: pointer; }
+  .lautst { display: flex; align-items: center; gap: 8px; font-size: 14px; max-width: 220px; }
   #fallback { display: block; width: 100%; max-height: 62vh; background: #000; }
   .jetzt { margin: 0 4px; font-size: 14px; font-weight: 700; min-height: 1.4em; overflow-wrap: anywhere; color: var(--primary-light); }
 
@@ -110,8 +117,20 @@
   <section id="playerSeite" hidden>
     <div class="bildrahmen rough-host" id="bildrahmen">
       <!-- Hier erscheint dein PlayerJS-Player. Fehlt playerjs.js, wird ein einfacher Browser-Player benutzt. -->
-      <div id="player"></div>
+      <div id="player" hidden></div>
       <video id="fallback" controls playsinline hidden></video>
+      <!-- Audio-Ansicht: nur Töne, keine Videofläche -->
+      <div class="audiobar" id="audiobar">
+        <div class="knopfreihe">
+          <button class="feld rough-host" id="aZurueck" type="button" aria-label="Voriger Titel">⏮</button>
+          <button class="feld rough-host" id="aPlay" type="button" aria-label="Abspielen oder pausieren">▶</button>
+          <button class="feld rough-host" id="aWeiter" type="button" aria-label="Nächster Titel">⏭</button>
+          <span class="zeit" id="aZeit">0:00 / 0:00</span>
+        </div>
+        <input type="range" id="aPos" min="0" max="1000" value="0" aria-label="Position im Titel">
+        <label class="lautst">🔊 <input type="range" id="aVol" min="0" max="100" value="100" aria-label="Lautstärke"></label>
+      </div>
+      <audio id="audio" preload="none"></audio>
     </div>
     <p class="jetzt" id="jetzt"></p>
     <div class="listenrahmen rough-host" id="listenrahmen">
@@ -236,7 +255,7 @@
     drawRough(el);
   }
   [['banner', 2.2], ['btnStart', 2], ['btnAbmelden', 2], ['loginBox', 2.2], ['mailWrap', 1.8], ['pwWrap', 1.8],
-   ['btnLogin', 2.1], ['bildrahmen', 2.2], ['listenrahmen', 2.2]
+   ['btnLogin', 2.1], ['bildrahmen', 2.2], ['listenrahmen', 2.2], ['aZurueck', 1.8], ['aPlay', 1.8], ['aWeiter', 1.8]
   ].forEach(function (r) { registerRough($(r[0]), { seed: newSeed(), fill: FLAECHE, sw: r[1] }); });
 
   /* ================= Verbindung und Anmeldung ================= */
@@ -297,6 +316,10 @@
   }
 
   /* ================= Titelliste und Wiedergabe ================= */
+  // true = nur Audio (schmale Leiste, Liste zeigt nur Tondateien).
+  // false = früheres Verhalten mit PlayerJS bzw. Video-Fläche.
+  const AUDIO_MODUS = true;
+  const AUDIO_ENDUNG = /\.(mp3|m4a|aac|ogg|oga|opus|wav|flac|weba)$/i;
   let titel = [], aktuell = -1, player = null;
   const jetzt = $('jetzt'), liste = $('liste'), fallback = $('fallback');
 
@@ -341,7 +364,7 @@
       liste.appendChild(l);
       return;
     }
-    titel = (r.data || []).filter(function (f) { return f.id && f.name.charAt(0) !== '.'; })
+    titel = (r.data || []).filter(function (f) { return f.id && f.name.charAt(0) !== '.' && (!AUDIO_MODUS || AUDIO_ENDUNG.test(f.name)); })
       .sort(function (a, b) {
         const ra = titelReihe[schluessel(a.name)], rb = titelReihe[schluessel(b.name)];
         if (ra != null && rb != null) return ra - rb;
@@ -350,7 +373,7 @@
         return a.name.localeCompare(b.name, 'de', { numeric: true });
       });
     if (!titel.length) {
-      l.textContent = 'Im Ordner „' + ORDNER + '“ liegen noch keine Dateien.';
+      l.textContent = 'Im Ordner „' + ORDNER + '“ liegen noch keine ' + (AUDIO_MODUS ? 'Audiodateien (mp3, m4a, ogg, wav, flac …).' : 'Dateien.');
       liste.appendChild(l);
       return;
     }
@@ -380,6 +403,14 @@
     if (aktuell !== i) return;   // inzwischen etwas anderes gewählt
     const url = r.data.signedUrl;
     jetzt.textContent = '▶ ' + name;
+    if (AUDIO_MODUS) {
+      audioEl.src = url;
+      audioEl.play().catch(function () {});
+      try {
+        if ('mediaSession' in navigator) navigator.mediaSession.metadata = new MediaMetadata({ title: name, artist: 'Pfotenplayer' });
+      } catch (e) { /* egal */ }
+      return;
+    }
     if (window.Playerjs) {
       // Dein PlayerJS-Player: beim ersten Titel anlegen, danach nur noch die Quelle wechseln
       if (!player) player = new window.Playerjs({ id: 'player', file: url, title: name, autoplay: 1 });
@@ -390,10 +421,12 @@
       fallback.play().catch(function () {});
     }
   }
+  function vorher() { if (aktuell > 0) spiele(aktuell - 1); }
   function weiter() { if (aktuell >= 0 && aktuell + 1 < titel.length) spiele(aktuell + 1); }
   function stoppen() {
     aktuell = -1;
     try { if (player) player.api('stop'); } catch (e) { /* egal */ }
+    try { audioEl.pause(); audioEl.removeAttribute('src'); setPlay('▶'); aPos.value = 0; aZeit.textContent = '0:00 / 0:00'; } catch (e) { /* egal */ }
     try { fallback.pause(); fallback.removeAttribute('src'); } catch (e) { /* egal */ }
     jetzt.textContent = '';
   }
@@ -401,6 +434,40 @@
   // PlayerJS meldet hier Ereignisse; am Ende eines Titels geht es automatisch weiter.
   window.PlayerjsEvents = function (ereignis) { if (ereignis === 'end') weiter(); };
   fallback.addEventListener('ended', weiter);
+
+  /* ----- Audio-Leiste ----- */
+  const audioEl = $('audio'), aPlay = $('aPlay'), aPos = $('aPos'), aVol = $('aVol'), aZeit = $('aZeit');
+  function setPlay(z) { aPlay.textContent = z; drawRough(aPlay); }
+  const zeitText = t => (isFinite(t) ? Math.floor(t / 60) + ':' + ('0' + Math.floor(t % 60)).slice(-2) : '0:00');
+  if (AUDIO_MODUS) {
+    $('audiobar').hidden = false;
+    audioEl.addEventListener('ended', weiter);
+    audioEl.addEventListener('play', function () { setPlay('⏸'); });
+    audioEl.addEventListener('pause', function () { setPlay('▶'); });
+    audioEl.addEventListener('timeupdate', function () {
+      if (audioEl.duration && !seekt) aPos.value = Math.round(audioEl.currentTime / audioEl.duration * 1000);
+      aZeit.textContent = zeitText(audioEl.currentTime) + ' / ' + zeitText(audioEl.duration);
+    });
+    audioEl.addEventListener('error', function () { if (audioEl.getAttribute('src')) jetzt.textContent = 'Dieser Titel lässt sich nicht abspielen.'; });
+    let seekt = false;
+    aPos.addEventListener('input', function () { seekt = true; if (audioEl.duration) aZeit.textContent = zeitText(aPos.value / 1000 * audioEl.duration) + ' / ' + zeitText(audioEl.duration); });
+    aPos.addEventListener('change', function () { if (audioEl.duration) audioEl.currentTime = aPos.value / 1000 * audioEl.duration; seekt = false; });
+    aVol.addEventListener('input', function () { audioEl.volume = aVol.value / 100; });
+    aPlay.addEventListener('click', function () {
+      if (!audioEl.getAttribute('src')) { if (titel.length) spiele(Math.max(aktuell, 0)); return; }
+      if (audioEl.paused) audioEl.play().catch(function () {}); else audioEl.pause();
+    });
+    $('aZurueck').addEventListener('click', vorher);
+    $('aWeiter').addEventListener('click', weiter);
+    try {
+      if ('mediaSession' in navigator) {
+        navigator.mediaSession.setActionHandler('previoustrack', vorher);
+        navigator.mediaSession.setActionHandler('nexttrack', weiter);
+      }
+    } catch (e) { /* egal */ }
+  } else {
+    $('audiobar').hidden = true; $('player').hidden = false;
+  }
 })();
 </script>
 </body>
