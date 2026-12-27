@@ -4,5 +4,5 @@
 // Project URL und PUBLISHABLE (anon) Key aus Supabase: Project Settings -> API.
 // NIE den secret/service_role Key eintragen!
 // Die Datei config.js bleibt für Medien-Board und Player (Supabase-Projekt 2).
-window.SUPABASE_URL = 'https://DEIN-PROJEKT-1.supabase.co';
-window.SUPABASE_KEY = 'DEIN_PUBLISHABLE_KEY_PROJEKT_1';
+window.SUPABASE_URL = 'https://kpkclibkjepbhmziizej.supabase.co';
+window.SUPABASE_KEY = 'sb_publishable_DMzp0pFAgDsOYiic-Zpsgw_FHbhXrKB';
