@@ -237,7 +237,6 @@
       <p id="login-fehler"></p>
       <button type="submit">Anmelden</button>
     </form>
-    <p class="loginlink"><a href="player.html">Zum Player (eigener Login)</a></p>
   </div>
 
   <!-- Spielemenü (nach der Anmeldung) -->
@@ -247,12 +246,12 @@
       <span class="rechts"><button id="menuAbmelden">Abmelden</button></span>
     </div>
     <h1>Was möchtest du öffnen?</h1>
-    <button class="menuknopf" id="mKalender" type="button">Kalender</button>
-    <a class="menuknopf" href="scrabble.html">Wordalubadubdub<small>Scrabble für 2–4 Spieler</small></a>
-    <a class="menuknopf" href="schach.html">Schach<small>für 2 Spieler</small></a>
-    <div class="menutrenner"></div>
-    <a class="menuknopf hell" href="player.html">Player<small>eigener Login</small></a>
+    <button class="menuknopf" id="mKalender" data-bereich="kalender" type="button">Kalender</button>
+    <a class="menuknopf" data-bereich="spiele" href="scrabble.html">Wordalubadubdub<small>Scrabble für 2–4 Spieler</small></a>
+    <a class="menuknopf" data-bereich="spiele" href="schach.html">Schach<small>für 2 Spieler</small></a>
+    <p id="menuLeer" class="versteckt">Für dieses Konto sind noch keine Bereiche freigegeben. Bitte beim Admin melden.</p>
   </div>
+    
 
   <!-- Kalender (erst sichtbar, wenn man eingeloggt ist) -->
   <div id="kalender" class="versteckt">
@@ -276,8 +275,8 @@
   <script>
     // ---------- Supabase-Verbindung ----------
     // Hier deine eigenen Werte eintragen (die Anführungszeichen bleiben stehen).
-    const SUPABASE_URL = 'https://kpkclibkjepbhmziizej.supabase.co';
-    const SUPABASE_KEY = 'sb_publishable_DMzp0pFAgDsOYiic-Zpsgw_FHbhXrKB';
+    const SUPABASE_URL = 'DEINE_PROJECT_URL';
+    const SUPABASE_KEY = 'DEIN_PUBLISHABLE_KEY';
 
     let db = null;
     const verbindungOk = !SUPABASE_URL.includes('DEINE_') && !SUPABASE_KEY.includes('DEIN_');
@@ -318,7 +317,26 @@
       zeigeMenue();
     }
 
+    // Menü nach Freigaben filtern (Tabelle "zugriff"). Fehlt sie noch, bleibt alles sichtbar.
+    async function rechteAnwenden() {
+      const knoepfe = document.querySelectorAll('#menue [data-bereich]');
+      knoepfe.forEach(function (k) { k.classList.remove('versteckt'); });
+      document.getElementById('menuLeer').classList.add('versteckt');
+      try {
+        const r = await db.from('zugriff').select('bereich');
+        if (r.error || !r.data) return;
+        const erlaubt = r.data.map(function (x) { return x.bereich; });
+        if (erlaubt.includes('admin')) return;
+        let sichtbar = 0;
+        knoepfe.forEach(function (k) {
+          if (erlaubt.includes(k.dataset.bereich)) sichtbar++; else k.classList.add('versteckt');
+        });
+        if (!sichtbar) document.getElementById('menuLeer').classList.remove('versteckt');
+      } catch (e) { /* Menü bleibt vollständig */ }
+    }
+
     function zeigeMenue() {
+      rechteAnwenden();
       liveUpdatesStoppen();
       document.getElementById('kalender').classList.add('versteckt');
       document.getElementById('menue').classList.remove('versteckt');
